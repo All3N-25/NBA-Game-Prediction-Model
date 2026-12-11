@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
@@ -342,6 +344,7 @@ def build_pregame_features(
     player_box_df: pd.DataFrame,
     *,
     pbp_spread_df: pd.DataFrame | None = None,
+    injured_out_by_game: Mapping[int, frozenset[int]] | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Build strictly causal pre-game feature matrix aligned with games_df."""
     ordered_games = games_df.sort_values(["game_date_time", "game_id"]).reset_index(drop=True)
@@ -383,6 +386,7 @@ def build_pregame_features(
         ordered_games,
         player_box_df,
         home_win_probs=market_win_prob.to_numpy(dtype=np.float64),
+        injured_out_by_game=injured_out_by_game,
     )
     merged = merged.merge(player_feats, on="game_id", how="left")
 

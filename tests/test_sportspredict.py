@@ -12,7 +12,9 @@ from nba_forecast.sportspredict import (
     BatchPredictionInput,
     RateLimiter,
     SportsPredictClient,
+    canonical_team_name,
     map_question_to_prop_id,
+    parse_match_teams,
 )
 from nba_forecast.submission import SubmissionConfig
 
@@ -37,6 +39,56 @@ def test_map_question_to_prop_id_covers_all_10_schedule_a_questions() -> None:
     for q, expected in samples.items():
         assert map_question_to_prop_id(q) == expected
     assert map_question_to_prop_id("Will the game go to overtime?") is None
+
+
+def test_map_question_to_prop_id_live_team_named_questions_and_away_guard() -> None:
+    live_samples = {
+        "Will Boston Celtics win?": PropId.HOME_WIN,
+        "Will 2 or more players record a double-double?": PropId.TWO_PLUS_DOUBLE_DOUBLES,
+        "Will Boston Celtics' bench outscore San Antonio Spurs' bench?": (
+            PropId.HOME_BENCH_OUTSCORES_AWAY
+        ),
+        "Will Boston Celtics commit more turnovers?": PropId.HOME_MORE_TURNOVERS,
+        "Will Boston Celtics commit more team fouls? (excluding technicals)": (
+            PropId.HOME_MORE_PERSONAL_FOULS
+        ),
+        "Will both teams lead at some point in the 4th quarter?": PropId.BOTH_LEAD_Q4,
+        "Will both teams score 25+ points in the 1st quarter?": PropId.BOTH_SCORE_25_Q1,
+        "Will any player score 30+ points?": PropId.ANY_PLAYER_30_PLUS_PTS,
+        "Will any player make 5+ three-pointers?": PropId.ANY_PLAYER_5_PLUS_3PM,
+        "Will any player on the losing team score 25+ points?": (
+            PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS
+        ),
+    }
+    mapped = {
+        map_question_to_prop_id(
+            q, home_team="Boston Celtics", away_team="San Antonio Spurs"
+        )
+        for q in live_samples
+    }
+    assert mapped == set(ALL_PROPS)
+    for q, expected in live_samples.items():
+        assert (
+            map_question_to_prop_id(
+                q, home_team="Boston Celtics", away_team="San Antonio Spurs"
+            )
+            == expected
+        )
+
+    # Away team as subject must return None rather than inverting home probability
+    assert (
+        map_question_to_prop_id(
+            "Will San Antonio Spurs win?",
+            home_team="Boston Celtics",
+            away_team="San Antonio Spurs",
+        )
+        is None
+    )
+    assert parse_match_teams("San Antonio Spurs vs Los Angeles Clippers") == (
+        "San Antonio Spurs",
+        "Los Angeles Clippers",
+    )
+    assert canonical_team_name("Los Angeles Clippers") == "la clippers"
 
 
 def test_discovery_join_409_and_markets_require_match_id() -> None:

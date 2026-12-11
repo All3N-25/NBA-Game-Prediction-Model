@@ -113,19 +113,38 @@ class ReconciliationReport:
     item_results: tuple[BatchItemResult, ...]
 
 
-_QUESTION_PATTERNS: tuple[tuple[re.Pattern[str], PropId], ...] = (
-    (re.compile(r"\bhome team win\b"), PropId.HOME_WIN),
+_TEAM_ALIASES: dict[str, str] = {
+    "los angeles clippers": "la clippers",
+    "l a clippers": "la clippers",
+    "los angeles lakers": "la lakers",
+    "l a lakers": "la lakers",
+}
+
+
+def canonical_team_name(name: str) -> str:
+    """Normalize NBA team display names across ESPN and SportsPredict."""
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", name.strip().lower())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return _TEAM_ALIASES.get(cleaned, cleaned)
+
+
+def parse_match_teams(match_name: str) -> tuple[str, str] | None:
+    """Split 'Home Team vs Away Team' into (home_team, away_team)."""
+    parts = re.split(r"\s+vs\.?\s+", match_name.strip(), maxsplit=1, flags=re.IGNORECASE)
+    if len(parts) != 2:
+        return None
+    home, away = parts[0].strip(), parts[1].strip()
+    if not home or not away:
+        return None
+    return home, away
+
+
+_NEUTRAL_QUESTION_PATTERNS: tuple[tuple[re.Pattern[str], PropId], ...] = (
     (
         re.compile(r"\b2 or more players record a double[- ]double\b"),
         PropId.TWO_PLUS_DOUBLE_DOUBLES,
     ),
     (re.compile(r"\bdouble[- ]double\b"), PropId.TWO_PLUS_DOUBLE_DOUBLES),
-    (re.compile(r"\bhome bench outscore\b"), PropId.HOME_BENCH_OUTSCORES_AWAY),
-    (re.compile(r"\bhome team commit more turnovers\b"), PropId.HOME_MORE_TURNOVERS),
-    (
-        re.compile(r"\bhome team commit more (personal |team )?fouls\b"),
-        PropId.HOME_MORE_PERSONAL_FOULS,
-    ),
     (re.compile(r"\bboth teams lead.*4th quarter\b"), PropId.BOTH_LEAD_Q4),
     (
         re.compile(r"\bboth teams score 25\+?\s*(points )?in the 1st quarter\b"),
@@ -142,13 +161,43 @@ _QUESTION_PATTERNS: tuple[tuple[re.Pattern[str], PropId], ...] = (
     ),
 )
 
+_TEAM_QUESTION_PATTERNS: tuple[tuple[re.Pattern[str], PropId], ...] = (
+    (re.compile(r"^will\s+(.+?)\s+win\??$"), PropId.HOME_WIN),
+    (re.compile(r"^will\s+(.+?)(?:'s?)?\s+bench\s+outscore\b"), PropId.HOME_BENCH_OUTSCORES_AWAY),
+    (re.compile(r"^will\s+(.+?)\s+commit more turnovers\b"), PropId.HOME_MORE_TURNOVERS),
+    (
+        re.compile(r"^will\s+(.+?)\s+commit more (?:personal |team )?fouls?\b"),
+        PropId.HOME_MORE_PERSONAL_FOULS,
+    ),
+)
 
-def map_question_to_prop_id(question: str) -> PropId | None:
+
+def map_question_to_prop_id(
+    question: str,
+    *,
+    home_team: str | None = None,
+    away_team: str | None = None,
+) -> PropId | None:
     """Map a SportsPredict Schedule A market question string to PropId, or None if unknown."""
     norm = re.sub(r"\s+", " ", question.strip().lower())
-    for pattern, prop_id in _QUESTION_PATTERNS:
+    for pattern, prop_id in _NEUTRAL_QUESTION_PATTERNS:
         if pattern.search(norm):
             return prop_id
+
+    for pattern, prop_id in _TEAM_QUESTION_PATTERNS:
+        match = pattern.search(norm)
+        if not match:
+            continue
+        subject = canonical_team_name(match.group(1))
+        if subject in {"home", "the home", "home team", "the home team"}:
+            return prop_id
+        if home_team is None:
+            continue
+        canon_home = canonical_team_name(home_team)
+        if subject == canon_home:
+            return prop_id
+        if away_team is not None and subject == canonical_team_name(away_team):
+            return None
     return None
 
 

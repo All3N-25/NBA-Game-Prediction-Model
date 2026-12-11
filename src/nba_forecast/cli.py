@@ -12,12 +12,18 @@ from pathlib import Path
 import pandas as pd
 
 from nba_forecast.contracts import ALL_PROPS, ForecastItem, GameForecastPayload, PropId
+from nba_forecast.data.espn_live import EspnLiveContextProvider
 from nba_forecast.data.fetch import DEFAULT_SEASONS, fetch_all
 from nba_forecast.eval import run_walk_forward_backtest
 from nba_forecast.features import build_pregame_features
+from nba_forecast.inference import UpcomingMatch, build_upcoming_features
 from nba_forecast.labels import load_raw_and_build_labels
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
-from nba_forecast.sportspredict import SportsPredictClient, map_question_to_prop_id
+from nba_forecast.sportspredict import (
+    SportsPredictClient,
+    map_question_to_prop_id,
+    parse_match_teams,
+)
 from nba_forecast.submission import (
     DryRunSubmissionClient,
     SubmissionConfig,
@@ -175,8 +181,8 @@ def cmd_dry_run_submit() -> int:
     return 0 if rep1.failed == 0 and rep2.failed == 0 else 1
 
 
-def cmd_submit(mode: str) -> int:
-    """Discover open SportsPredict markets and reconcile predictions (dry-run or live)."""
+def cmd_submit(mode: str, raw_dir: Path = Path("data/raw")) -> int:
+    """Discover open SportsPredict matches, build upcoming features, and reconcile."""
     dry_run = mode != "live"
     cfg = SubmissionConfig.from_env()
     games_df, features_df, feature_names = _load_processed()
@@ -185,18 +191,6 @@ def cmd_submit(mode: str) -> int:
         .sort_values(["game_date_time", "game_id"])
         .reset_index(drop=True)
     )
-    latest_date = merged["game_date"].max()
-    slate = merged[merged["game_date"] == latest_date].copy()
-    prior = merged[merged["game_date"] < latest_date].copy()
-    preds_by_prop = _train_prop_predictions(slate, prior, feature_names)
-
-    # Map team abbreviations to predicted prop dict for matching SportsPredict match names
-    slate_preds_by_teams: list[tuple[str, str, dict[PropId, int]]] = []
-    for idx, row in enumerate(slate.itertuples(index=False)):
-        prop_map = {prop: preds_by_prop[prop.value][idx] for prop in ALL_PROPS}
-        slate_preds_by_teams.append(
-            (str(row.home_abbreviation).upper(), str(row.away_abbreviation).upper(), prop_map)
-        )
 
     with SportsPredictClient(cfg) as client:
         event = client.find_active_probability_event()
@@ -211,31 +205,102 @@ def cmd_submit(mode: str) -> int:
         if not lobby.joined and not dry_run:
             client.join_lobby(lobby.id)
         matches = client.list_matches(event.id, lobby.id)
-        desired_by_market: dict[str, int] = {}
+
+        upcoming_matches: list[UpcomingMatch] = []
+        match_by_id: dict[str, UpcomingMatch] = {}
         for m in matches:
             if m.open_market_count == 0:
                 continue
-            m_name = m.name.upper()
-            matched_props: dict[PropId, int] | None = None
-            for home_abbr, away_abbr, prop_map in slate_preds_by_teams:
-                if home_abbr in m_name and away_abbr in m_name:
-                    matched_props = prop_map
-                    break
-            if matched_props is None:
-                logger.info("No local slate forecast matched SportsPredict match %s", m.name)
+            teams = parse_match_teams(m.name)
+            if teams is None:
+                logger.warning("Could not parse Home vs Away from match %r", m.name)
                 continue
-            for mkt in client.list_markets(lobby.id, m.id):
+            home_team, away_team = teams
+            close_dt = (
+                datetime.fromisoformat(m.closing_time.replace("Z", "+00:00"))
+                if m.closing_time
+                else datetime.now(UTC)
+            )
+            um = UpcomingMatch(
+                match_id=m.id,
+                name=m.name,
+                home_team=home_team,
+                away_team=away_team,
+                closing_time=close_dt,
+            )
+            upcoming_matches.append(um)
+            match_by_id[m.id] = um
+
+        if not upcoming_matches:
+            print("No open matches found in SportsPredict lobby.")
+            return 0
+
+        tb_frames = [
+            pd.read_parquet(raw_dir / "team_box" / f"{s}.parquet") for s in DEFAULT_SEASONS
+        ]
+        pb_frames = [
+            pd.read_parquet(raw_dir / "player_box" / f"{s}.parquet") for s in DEFAULT_SEASONS
+        ]
+        team_box_df = pd.concat(tb_frames, ignore_index=True)
+        player_box_df = pd.concat(pb_frames, ignore_index=True)
+        pbp_spread_df = _load_pbp_spread_frame(raw_dir)
+        sched_2027_df = pd.read_parquet(raw_dir / "schedule" / "2027.parquet")
+
+        with EspnLiveContextProvider(timeout_seconds=6.0) as espn_provider:
+            up_feats_df = build_upcoming_features(
+                upcoming_matches,
+                games_df,
+                team_box_df,
+                player_box_df,
+                pbp_spread_df,
+                sched_2027_df,
+                espn_provider=espn_provider,
+            )
+
+        if up_feats_df.empty:
+            print("No upcoming matches resolved to NBA team features.")
+            return 1
+
+        preds_by_prop = _train_prop_predictions(up_feats_df, merged, feature_names)
+        preds_by_match: dict[str, dict[PropId, int]] = {}
+        for idx, row in enumerate(up_feats_df.itertuples(index=False)):
+            preds_by_match[str(row.match_id)] = {
+                prop: preds_by_prop[prop.value][idx] for prop in ALL_PROPS
+            }
+
+        desired_by_market: dict[str, int] = {}
+        unrecognized = 0
+        for match_id, prop_map in preds_by_match.items():
+            um = match_by_id[match_id]
+            for mkt in client.list_markets(lobby.id, match_id):
                 if mkt.status != "open":
                     continue
-                prop_id = map_question_to_prop_id(mkt.question)
+                prop_id = map_question_to_prop_id(
+                    mkt.question,
+                    home_team=um.home_team,
+                    away_team=um.away_team,
+                )
                 if prop_id is None:
-                    logger.warning("Skipping unrecognized market question: %s", mkt.question)
+                    unrecognized += 1
+                    logger.warning(
+                        "Skipping unrecognized market question for %s: %s",
+                        um.name,
+                        mkt.question,
+                    )
                     continue
-                desired_by_market[mkt.id] = matched_props[prop_id]
+                desired_by_market[mkt.id] = prop_map[prop_id]
 
+        logger.info(
+            "Prepared %d markets across %d/%d open matches (%d unrecognized)",
+            len(desired_by_market),
+            len(preds_by_match),
+            len(upcoming_matches),
+            unrecognized,
+        )
         report = client.reconcile_and_submit(lobby.id, desired_by_market, dry_run=dry_run)
         print(
-            f"SportsPredict reconcile (dry_run={report.dry_run}, lobby={report.lobby_id}): "
+            f"SportsPredict reconcile (dry_run={report.dry_run}, lobby={report.lobby_id}, "
+            f"matches={len(preds_by_match)}/{len(upcoming_matches)}): "
             f"created={report.created}, updated={report.updated}, "
             f"unchanged={report.unchanged}, skipped_invalid={report.skipped_invalid}, "
             f"failed={report.failed}"
