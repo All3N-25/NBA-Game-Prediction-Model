@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nba-forecast"
+version = "0.1.0"
+description = "NBA AI Forecasting Competition (Schedule A 10-prop Brier forecasting)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.27,<1.0",
+    "lightgbm>=4.5,<5.0",
+    "numpy>=1.26,<3.0",
+    "pandas>=2.2,<3.0",
+    "pyarrow>=16.0,<20.0",
+    "pydantic>=2.7,<3.0",
+    "scikit-learn>=1.5,<2.0",
+    "scipy>=1.13,<2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2,<9.0",
+    "ruff>=0.6,<1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nba_forecast"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

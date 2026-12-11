@@ -1,0 +1,451 @@
+"""Strictly causal pre-game feature engineering for Schedule A 10-prop models."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from scipy.stats import norm
+
+from nba_forecast.contracts import PropId
+from nba_forecast.features_player import build_player_pregame_features
+
+
+def _elo_expected(elo_a: float, elo_b: float) -> float:
+    return 1.0 / (1.0 + 10.0 ** ((elo_b - elo_a) / 400.0))
+
+
+def _compute_pregame_elo(
+    games_df: pd.DataFrame,
+    *,
+    base_elo: float = 1500.0,
+    home_adv: float = 65.0,
+    k_factor: float = 20.0,
+    season_reversion: float = 0.25,
+) -> pd.DataFrame:
+    """Compute strictly pre-game Elo ratings updated only after each game finishes."""
+    elos: dict[int, float] = {}
+    last_season: dict[int, int] = {}
+
+    home_elos = np.empty(len(games_df), dtype=np.float64)
+    away_elos = np.empty(len(games_df), dtype=np.float64)
+    elo_probs = np.empty(len(games_df), dtype=np.float64)
+
+    for idx, row in enumerate(games_df.itertuples(index=False)):
+        season = int(row.season)
+        hid = int(row.home_id)
+        aid = int(row.away_id)
+
+        for tid in (hid, aid):
+            if tid not in elos:
+                elos[tid] = base_elo
+                last_season[tid] = season
+            elif last_season[tid] != season:
+                elos[tid] = elos[tid] * (1.0 - season_reversion) + base_elo * season_reversion
+                last_season[tid] = season
+
+        h_elo = elos[hid]
+        a_elo = elos[aid]
+        home_elos[idx] = h_elo
+        away_elos[idx] = a_elo
+
+        adj = 0.0 if bool(getattr(row, "neutral_site", False)) else home_adv
+        p_home = _elo_expected(h_elo + adj, a_elo)
+        elo_probs[idx] = p_home
+
+        # Update only AFTER recording pre-game values
+        outcome = float(row.home_win)
+        margin = abs(float(row.home_score) - float(row.away_score))
+        mov_mult = np.log1p(margin) * (2.2 / ((abs(h_elo + adj - a_elo) * 0.001) + 2.2))
+        delta = k_factor * mov_mult * (outcome - p_home)
+        elos[hid] = h_elo + delta
+        elos[aid] = a_elo - delta
+
+    return pd.DataFrame(
+        {
+            "game_id": games_df["game_id"].values,
+            "home_elo": home_elos,
+            "away_elo": away_elos,
+            "elo_diff": home_elos - away_elos,
+            "elo_home_prob": elo_probs,
+        }
+    )
+
+
+def _build_team_game_rows(
+    games_df: pd.DataFrame,
+    team_box_df: pd.DataFrame,
+    player_box_df: pd.DataFrame,
+) -> pd.DataFrame:
+    """Create one row per (game_id, team_id) with box-score stats for causal rolling."""
+    valid_ids = set(games_df["game_id"])
+    tb = team_box_df[team_box_df["game_id"].isin(valid_ids)].drop_duplicates(
+        subset=["game_id", "team_id"]
+    ).copy()
+    if "turnovers" in tb.columns:
+        tb["total_turnovers"] = tb["total_turnovers"].fillna(tb["turnovers"])
+    pb = player_box_df[player_box_df["game_id"].isin(valid_ids)].copy()
+    stat_cols = (
+        "points",
+        "rebounds",
+        "assists",
+        "steals",
+        "blocks",
+        "three_point_field_goals_made",
+    )
+    for col in stat_cols:
+        pb[col] = pd.to_numeric(pb[col], errors="coerce").fillna(0)
+
+    dd_cats = (
+        (pb["points"] >= 10).astype(int)
+        + (pb["rebounds"] >= 10).astype(int)
+        + (pb["assists"] >= 10).astype(int)
+        + (pb["steals"] >= 10).astype(int)
+        + (pb["blocks"] >= 10).astype(int)
+    )
+    pb["is_dd"] = (dd_cats >= 2).astype(int)
+    pb["is_30"] = (pb["points"] >= 30).astype(int)
+    pb["is_5_3pm"] = (pb["three_point_field_goals_made"] >= 5).astype(int)
+    pb["is_25"] = (pb["points"] >= 25).astype(int)
+
+    team_player_agg = pb.groupby(["game_id", "team_id"], as_index=False).agg(
+        team_dd_count=("is_dd", "sum"),
+        team_has_30=("is_30", "max"),
+        team_has_5_3pm=("is_5_3pm", "max"),
+        team_has_25=("is_25", "max"),
+    )
+
+    # Map game-level Q1, bench, and Q4-lead-change context to each team row
+    home_rows = games_df[
+        [
+            "game_id",
+            "season",
+            "game_date",
+            "game_date_time",
+            "home_id",
+            "away_id",
+            "home_score",
+            "away_score",
+            "home_q1_pts",
+            "away_q1_pts",
+            "home_bench_pts",
+            "away_bench_pts",
+            PropId.BOTH_LEAD_Q4.value,
+        ]
+    ].rename(
+        columns={
+            "home_id": "team_id",
+            "away_id": "opp_id",
+            "home_score": "pts_for",
+            "away_score": "pts_against",
+            "home_q1_pts": "q1_for",
+            "away_q1_pts": "q1_against",
+            "home_bench_pts": "bench_for",
+            "away_bench_pts": "bench_against",
+        }
+    )
+    home_rows["is_home"] = 1
+
+    away_rows = games_df[
+        [
+            "game_id",
+            "season",
+            "game_date",
+            "game_date_time",
+            "away_id",
+            "home_id",
+            "away_score",
+            "home_score",
+            "away_q1_pts",
+            "home_q1_pts",
+            "away_bench_pts",
+            "home_bench_pts",
+            PropId.BOTH_LEAD_Q4.value,
+        ]
+    ].rename(
+        columns={
+            "away_id": "team_id",
+            "home_id": "opp_id",
+            "away_score": "pts_for",
+            "home_score": "pts_against",
+            "away_q1_pts": "q1_for",
+            "home_q1_pts": "q1_against",
+            "away_bench_pts": "bench_for",
+            "home_bench_pts": "bench_against",
+        }
+    )
+    away_rows["is_home"] = 0
+
+    long = pd.concat([home_rows, away_rows], ignore_index=True)
+
+    tb_cols = tb[
+        [
+            "game_id",
+            "team_id",
+            "total_turnovers",
+            "fouls",
+            "three_point_field_goals_made",
+            "three_point_field_goals_attempted",
+            "field_goals_attempted",
+            "free_throws_attempted",
+            "offensive_rebounds",
+        ]
+    ].rename(
+        columns={
+            "total_turnovers": "tov",
+            "three_point_field_goals_made": "fg3m",
+            "three_point_field_goals_attempted": "fg3a",
+            "field_goals_attempted": "fga",
+            "free_throws_attempted": "fta",
+            "offensive_rebounds": "oreb",
+        }
+    )
+    opp_tb = tb_cols.rename(
+        columns={
+            "team_id": "opp_id",
+            "tov": "opp_tov",
+            "fouls": "opp_fouls",
+            "fg3m": "opp_fg3m",
+            "fg3a": "opp_fg3a",
+            "fga": "opp_fga",
+            "fta": "opp_fta",
+            "oreb": "opp_oreb",
+        }
+    )
+
+    long = (
+        long.merge(tb_cols, on=["game_id", "team_id"], how="left")
+        .merge(opp_tb, on=["game_id", "opp_id"], how="left")
+        .merge(team_player_agg, on=["game_id", "team_id"], how="left")
+    )
+
+    long["win"] = (long["pts_for"] > long["pts_against"]).astype(np.float64)
+    long["margin"] = (long["pts_for"] - long["pts_against"]).astype(np.float64)
+    long["q1_ge25"] = (long["q1_for"] >= 25).astype(np.float64)
+    long["q1_opp_ge25"] = (long["q1_against"] >= 25).astype(np.float64)
+    if "q3_abs_margin" in games_df.columns:
+        q3m = games_df[["game_id", "q3_abs_margin"]].drop_duplicates("game_id")
+        long = long.merge(q3m, on="game_id", how="left")
+    else:
+        long["q3_abs_margin"] = np.abs(long["pts_for"] - long["pts_against"]) * 0.75
+    # Standard possessions proxy: FGA - OREB + TOV + 0.44 * FTA
+    long["pace_proxy"] = (
+        long["fga"] - long["oreb"] + long["tov"] + 0.44 * long["fta"]
+    ).astype(np.float64)
+    return long.sort_values(["team_id", "game_date_time", "game_id"]).reset_index(drop=True)
+
+
+def _add_causal_team_rolling(long_df: pd.DataFrame) -> pd.DataFrame:
+    """Shift all team stats strictly by 1 game before computing rolling/expanding means."""
+    df = long_df.sort_values(["team_id", "game_date_time", "game_id"]).reset_index(drop=True)
+
+    # Rest and schedule density are strictly pre-game (derived from prior game_date only)
+    prev_date = df.groupby("team_id")["game_date"].shift(1)
+    rest_days = (df["game_date"] - prev_date).dt.days.clip(lower=0, upper=14).fillna(7.0)
+    df["rest_days"] = rest_days
+    df["is_b2b"] = (rest_days <= 1.0).astype(np.float64)
+    df["season_game_num"] = df.groupby(["team_id", "season"]).cumcount().astype(np.float64)
+
+    # Games played in the prior 7 days (strictly prior to current game_date)
+    dates_ns = df["game_date"].to_numpy(dtype="datetime64[D]")
+    team_ids = df["team_id"].to_numpy()
+    games_7d = np.zeros(len(df), dtype=np.float64)
+    start = 0
+    n = len(df)
+    while start < n:
+        end = start + 1
+        tid = team_ids[start]
+        while end < n and team_ids[end] == tid:
+            end += 1
+        tdates = dates_ns[start:end]
+        for i in range(end - start):
+            d_cur = tdates[i]
+            cnt = 0
+            for j in range(i - 1, -1, -1):
+                diff = int((d_cur - tdates[j]).astype(int))
+                if 0 < diff <= 7:
+                    cnt += 1
+                elif diff > 7:
+                    break
+            games_7d[start + i] = float(cnt)
+        start = end
+    df["games_last_7d"] = games_7d
+
+    stat_cols = [
+        "win",
+        "margin",
+        "pts_for",
+        "pts_against",
+        "pace_proxy",
+        "q1_for",
+        "q1_against",
+        "q1_ge25",
+        "q1_opp_ge25",
+        "q3_abs_margin",
+        "bench_for",
+        "bench_against",
+        "tov",
+        "opp_tov",
+        "fouls",
+        "opp_fouls",
+        "fta",
+        "fg3m",
+        "fg3a",
+        "opp_fg3m",
+        "team_dd_count",
+        "team_has_30",
+        "team_has_5_3pm",
+        "team_has_25",
+        PropId.BOTH_LEAD_Q4.value,
+    ]
+
+    feat_cols: list[str] = ["rest_days", "is_b2b", "season_game_num", "games_last_7d"]
+    grouped = df.groupby("team_id", sort=False)
+
+    new_cols: dict[str, pd.Series] = {}
+    for col in stat_cols:
+        shifted = grouped[col].shift(1)
+        # Expanding (all prior games) + rolling 15 + rolling 5 across shifted series
+        s_grp = shifted.groupby(df["team_id"], sort=False)
+        exp_mean = s_grp.expanding(min_periods=1).mean().reset_index(level=0, drop=True)
+        r15_mean = s_grp.rolling(15, min_periods=1).mean().reset_index(level=0, drop=True)
+        r5_mean = s_grp.rolling(5, min_periods=1).mean().reset_index(level=0, drop=True)
+
+        c_exp = f"{col}_exp"
+        c_r15 = f"{col}_r15"
+        c_r5 = f"{col}_r5"
+        new_cols[c_exp] = exp_mean
+        new_cols[c_r15] = r15_mean
+        new_cols[c_r5] = r5_mean
+        feat_cols.extend([c_exp, c_r15, c_r5])
+
+    for col in ("q1_for", "q1_against"):
+        shifted = grouped[col].shift(1)
+        s_grp = shifted.groupby(df["team_id"], sort=False)
+        new_cols[f"{col}_std15"] = (
+            s_grp.rolling(15, min_periods=2).std().reset_index(level=0, drop=True)
+        )
+
+    out = pd.concat(
+        [
+            df[["game_id", "team_id", "is_home"]],
+            df[feat_cols[:4]],
+            pd.DataFrame(new_cols, index=df.index),
+        ],
+        axis=1,
+    )
+    return out
+
+
+def build_pregame_features(
+    games_df: pd.DataFrame,
+    team_box_df: pd.DataFrame,
+    player_box_df: pd.DataFrame,
+    *,
+    pbp_spread_df: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, list[str]]:
+    """Build strictly causal pre-game feature matrix aligned with games_df."""
+    ordered_games = games_df.sort_values(["game_date_time", "game_id"]).reset_index(drop=True)
+    elo_df = _compute_pregame_elo(ordered_games)
+    long_df = _build_team_game_rows(ordered_games, team_box_df, player_box_df)
+    team_feats = _add_causal_team_rolling(long_df)
+
+    base_feat_names = [c for c in team_feats.columns if c not in {"game_id", "team_id", "is_home"}]
+    home_feats = team_feats[team_feats["is_home"] == 1].drop(columns=["team_id", "is_home"]).rename(
+        columns={c: f"home_{c}" for c in base_feat_names}
+    )
+    away_feats = team_feats[team_feats["is_home"] == 0].drop(columns=["team_id", "is_home"]).rename(
+        columns={c: f"away_{c}" for c in base_feat_names}
+    )
+
+    merged = (
+        ordered_games[["game_id"]]
+        .merge(elo_df, on="game_id", how="left")
+        .merge(home_feats, on="game_id", how="left")
+        .merge(away_feats, on="game_id", how="left")
+    )
+
+    # Pre-game market spread (positive = home team favored)
+    if pbp_spread_df is not None and "home_team_spread" in pbp_spread_df.columns:
+        sp = pbp_spread_df[["game_id", "home_team_spread"]].drop_duplicates("game_id")
+        merged = merged.merge(sp, on="game_id", how="left")
+        raw_spread = pd.to_numeric(merged["home_team_spread"], errors="coerce")
+        fallback_spread = (merged["elo_diff"] + 65.0) / 28.0
+        market_spread = raw_spread.fillna(fallback_spread)
+        merged = merged.drop(columns=["home_team_spread"])
+    else:
+        market_spread = (merged["elo_diff"] + 65.0) / 28.0
+
+    abs_spread = market_spread.abs()
+    market_win_prob = pd.Series(norm.cdf(market_spread.to_numpy() / 12.0), index=merged.index)
+
+    # Player-level causal Poisson-binomial & projected rotation features
+    player_feats = build_player_pregame_features(
+        ordered_games,
+        player_box_df,
+        home_win_probs=market_win_prob.to_numpy(dtype=np.float64),
+    )
+    merged = merged.merge(player_feats, on="game_id", how="left")
+
+    # Pairwise diffs and sums for key symmetry / game-total props
+    diff_sum_pairs = [
+        ("rest_days", True, False),
+        ("margin_r15", True, False),
+        ("pts_for_r15", True, True),
+        ("pace_proxy_r15", False, True),
+        ("q1_for_r15", True, True),
+        ("q1_against_r15", True, True),
+        ("bench_for_r15", True, False),
+        ("tov_r15", True, True),
+        ("opp_tov_r15", True, True),
+        ("fouls_r15", True, True),
+        ("opp_fouls_r15", True, True),
+        ("fta_r15", True, False),
+        ("fg3m_r15", True, True),
+        ("fg3a_r15", False, True),
+        ("team_dd_count_r15", False, True),
+        ("team_has_30_r15", False, True),
+        ("team_has_5_3pm_r15", False, True),
+        ("team_has_25_r15", False, True),
+        (f"{PropId.BOTH_LEAD_Q4.value}_r15", False, True),
+        (f"{PropId.BOTH_LEAD_Q4.value}_exp", False, True),
+    ]
+    extra_cols: dict[str, pd.Series] = {
+        "market_home_spread": market_spread,
+        "market_abs_spread": abs_spread,
+        "market_spread_close_4_5": (abs_spread <= 4.5).astype(np.float64),
+        "market_spread_blowout_10": (abs_spread >= 10.0).astype(np.float64),
+        "market_home_win_prob": market_win_prob,
+        "market_q4_closeness": np.exp(-abs_spread / 6.0),
+        "abs_elo_diff": merged["elo_diff"].abs(),
+        "elo_vs_market_diff": merged["elo_home_prob"] - market_win_prob,
+        "diff_foul_margin_r15": (merged["home_fouls_r15"] - merged["home_opp_fouls_r15"])
+        - (merged["away_fouls_r15"] - merged["away_opp_fouls_r15"]),
+        "diff_tov_margin_r15": (merged["home_tov_r15"] - merged["home_opp_tov_r15"])
+        - (merged["away_tov_r15"] - merged["away_opp_tov_r15"]),
+    }
+    for col, want_diff, want_sum in diff_sum_pairs:
+        hc = f"home_{col}"
+        ac = f"away_{col}"
+        if want_diff:
+            extra_cols[f"diff_{col}"] = merged[hc] - merged[ac]
+        if want_sum:
+            extra_cols[f"sum_{col}"] = merged[hc] + merged[ac]
+
+    # Q1 analytical scoring expectations (shrunk toward 28.0 when early season)
+    exp_home_q1 = 0.5 * (
+        merged["home_q1_for_r15"].fillna(28.0) + merged["away_q1_against_r15"].fillna(28.0)
+    )
+    exp_away_q1 = 0.5 * (
+        merged["away_q1_for_r15"].fillna(28.0) + merged["home_q1_against_r15"].fillna(28.0)
+    )
+    extra_cols["exp_home_q1"] = exp_home_q1
+    extra_cols["exp_away_q1"] = exp_away_q1
+    extra_cols["min_exp_q1"] = np.minimum(exp_home_q1, exp_away_q1)
+    extra_cols["sum_exp_q1"] = exp_home_q1 + exp_away_q1
+    p_h_q1_25 = 1.0 - norm.cdf((24.5 - exp_home_q1.to_numpy()) / 6.2)
+    p_a_q1_25 = 1.0 - norm.cdf((24.5 - exp_away_q1.to_numpy()) / 6.2)
+    extra_cols["q1_analytical_both_25"] = pd.Series(p_h_q1_25 * p_a_q1_25, index=merged.index)
+
+    merged = pd.concat([merged, pd.DataFrame(extra_cols, index=merged.index)], axis=1)
+    feature_names = [c for c in merged.columns if c != "game_id"]
+    return merged, feature_names
