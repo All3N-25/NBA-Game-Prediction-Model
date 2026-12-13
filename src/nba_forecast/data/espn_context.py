@@ -81,7 +81,7 @@ def parse_core_odds_over_under(payload: dict[str, Any]) -> tuple[float | None, s
                 return ou, prov_name
 
     med_ou = float(median([ou for _, ou in candidates]))
-    return med_ou, candidates[0][1] if len(candidates) == 1 else "median"
+    return med_ou, candidates[0][0] if len(candidates) == 1 else "median"
 
 
 def parse_core_officials(payload: dict[str, Any]) -> tuple[str, ...]:

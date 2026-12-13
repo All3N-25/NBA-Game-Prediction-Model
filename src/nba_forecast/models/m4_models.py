@@ -18,6 +18,14 @@ M4_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1] = M3_FEATURE_SUBSETS[PropId.BOTH_SCO
     "market_min_exp_q1",
     "market_q1_analytical_both_25",
 )
+M4_FEATURE_SUBSETS[PropId.HOME_MORE_PERSONAL_FOULS] = M3_FEATURE_SUBSETS[
+    PropId.HOME_MORE_PERSONAL_FOULS
+] + (
+    "ref_crew_foul_diff_eb",
+    "ref_crew_home_more_fouls_eb",
+    "ref_crew_foul_diff_delta",
+    "ref_crew_vol_x_diff_foul_ewm25",
+)
 
 
 class M4PropModel(M3PropModel):
@@ -30,7 +38,7 @@ class M4PropModel(M3PropModel):
         prop_id: PropId,
         random_state: int = 42,
         *,
-        use_fouls_platt: bool = True,
+        use_fouls_platt: bool = False,
         q1_ridge_alpha: float = 500.0,
     ) -> None:
         super().__init__(prop_id=prop_id, random_state=random_state)

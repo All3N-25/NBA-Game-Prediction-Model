@@ -413,6 +413,133 @@ def _add_causal_team_rolling(long_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _compute_causal_referee_features(
+    ordered_games: pd.DataFrame,
+    team_box_df: pd.DataFrame,
+    espn_context_df: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """Compute strictly causal Empirical-Bayes referee crew foul tendencies per game."""
+    valid_ids = set(ordered_games["game_id"])
+    tb = team_box_df[team_box_df["game_id"].isin(valid_ids)].drop_duplicates(
+        subset=["game_id", "team_id"]
+    )
+    foul_lookup: dict[tuple[int, int], float] = {}
+    for row in tb[["game_id", "team_id", "fouls"]].itertuples(index=False):
+        val = pd.to_numeric(row.fouls, errors="coerce")
+        if pd.notna(val) and np.isfinite(val):
+            foul_lookup[(int(row.game_id), int(row.team_id))] = float(val)
+
+    crew_lookup: dict[int, tuple[str, ...]] = {}
+    if espn_context_df is not None and "officials" in espn_context_df.columns:
+        for row in espn_context_df[["game_id", "officials"]].drop_duplicates("game_id").itertuples(
+            index=False
+        ):
+            raw_off = row.officials
+            if pd.notna(raw_off) and str(raw_off).strip():
+                names = tuple(p.strip() for p in str(raw_off).split("|") if p.strip())
+                if names:
+                    crew_lookup[int(row.game_id)] = names
+
+    n_games = len(ordered_games)
+    out: dict[str, np.ndarray] = {
+        "ref_crew_known": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_foul_diff_eb": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_total_fouls_eb": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_home_more_fouls_eb": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_chief_foul_diff_eb": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_max_abs_foul_diff_eb": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_min_games": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_foul_diff_delta": np.zeros(n_games, dtype=np.float64),
+        "ref_crew_total_fouls_delta": np.zeros(n_games, dtype=np.float64),
+    }
+
+    prior_weight = 50.0
+    lg_n = 0
+    lg_diff_sum = 0.0
+    lg_tot_sum = 0.0
+    lg_hmf_sum = 0.0
+    ref_n: dict[str, int] = {}
+    ref_diff_sum: dict[str, float] = {}
+    ref_tot_sum: dict[str, float] = {}
+    ref_hmf_sum: dict[str, float] = {}
+
+    for idx, row in enumerate(ordered_games.itertuples(index=False)):
+        gid = int(row.game_id)
+        hid = int(row.home_id)
+        aid = int(row.away_id)
+
+        prior_diff = lg_diff_sum / lg_n if lg_n > 0 else -0.4
+        prior_tot = lg_tot_sum / lg_n if lg_n > 0 else 40.0
+        prior_hmf = lg_hmf_sum / lg_n if lg_n > 0 else 0.45
+
+        crew = crew_lookup.get(gid, ())
+        if not crew:
+            out["ref_crew_known"][idx] = 0.0
+            out["ref_crew_foul_diff_eb"][idx] = prior_diff
+            out["ref_crew_total_fouls_eb"][idx] = prior_tot
+            out["ref_crew_home_more_fouls_eb"][idx] = prior_hmf
+            out["ref_crew_chief_foul_diff_eb"][idx] = prior_diff
+            out["ref_crew_max_abs_foul_diff_eb"][idx] = prior_diff
+            out["ref_crew_min_games"][idx] = 0.0
+            out["ref_crew_foul_diff_delta"][idx] = 0.0
+            out["ref_crew_total_fouls_delta"][idx] = 0.0
+        else:
+            s_diffs: list[float] = []
+            s_tots: list[float] = []
+            s_hmfs: list[float] = []
+            counts: list[int] = []
+            for r in crew:
+                rn = ref_n.get(r, 0)
+                denom = rn + prior_weight
+                counts.append(rn)
+                s_diffs.append(
+                    (ref_diff_sum.get(r, 0.0) + prior_weight * prior_diff) / denom
+                )
+                s_tots.append(
+                    (ref_tot_sum.get(r, 0.0) + prior_weight * prior_tot) / denom
+                )
+                s_hmfs.append(
+                    (ref_hmf_sum.get(r, 0.0) + prior_weight * prior_hmf) / denom
+                )
+
+            mean_diff = float(np.mean(s_diffs))
+            mean_tot = float(np.mean(s_tots))
+            mean_hmf = float(np.mean(s_hmfs))
+            max_idx = int(np.argmax([abs(d - prior_diff) for d in s_diffs]))
+
+            out["ref_crew_known"][idx] = 1.0
+            out["ref_crew_foul_diff_eb"][idx] = mean_diff
+            out["ref_crew_total_fouls_eb"][idx] = mean_tot
+            out["ref_crew_home_more_fouls_eb"][idx] = mean_hmf
+            out["ref_crew_chief_foul_diff_eb"][idx] = s_diffs[0]
+            out["ref_crew_max_abs_foul_diff_eb"][idx] = s_diffs[max_idx]
+            out["ref_crew_min_games"][idx] = float(min(counts))
+            out["ref_crew_foul_diff_delta"][idx] = mean_diff - prior_diff
+            out["ref_crew_total_fouls_delta"][idx] = mean_tot - prior_tot
+
+        # Update referee & league state ONLY AFTER recording pre-game features
+        hf = foul_lookup.get((gid, hid))
+        af = foul_lookup.get((gid, aid))
+        if hf is not None and af is not None:
+            diff = hf - af
+            tot = hf + af
+            hmf = 1.0 if hf > af else 0.0
+            lg_n += 1
+            lg_diff_sum += diff
+            lg_tot_sum += tot
+            lg_hmf_sum += hmf
+            for r in crew:
+                ref_n[r] = ref_n.get(r, 0) + 1
+                ref_diff_sum[r] = ref_diff_sum.get(r, 0.0) + diff
+                ref_tot_sum[r] = ref_tot_sum.get(r, 0.0) + tot
+                ref_hmf_sum[r] = ref_hmf_sum.get(r, 0.0) + hmf
+
+    res = pd.DataFrame({"game_id": ordered_games["game_id"].values})
+    for col, arr in out.items():
+        res[col] = arr
+    return res
+
+
 def build_pregame_features(
     games_df: pd.DataFrame,
     team_box_df: pd.DataFrame,
@@ -465,6 +592,8 @@ def build_pregame_features(
         injured_out_by_game=injured_out_by_game,
     )
     merged = merged.merge(player_feats, on="game_id", how="left")
+    ref_feats = _compute_causal_referee_features(ordered_games, team_box_df, espn_context_df)
+    merged = merged.merge(ref_feats, on="game_id", how="left")
 
     # Pairwise diffs and sums for key symmetry / game-total props
     diff_sum_pairs = [
@@ -580,6 +709,9 @@ def build_pregame_features(
     extra_cols["market_q1_analytical_both_25"] = pd.Series(
         p_h_mkt_q1 * p_a_mkt_q1, index=merged.index
     )
+    extra_cols["ref_crew_vol_x_diff_foul_ewm25"] = (
+        merged["ref_crew_total_fouls_eb"] / 40.0
+    ) * (merged["home_fouls_ewm25"] - merged["away_fouls_ewm25"])
 
     merged = pd.concat([merged, pd.DataFrame(extra_cols, index=merged.index)], axis=1)
     feature_names = [c for c in merged.columns if c != "game_id"]

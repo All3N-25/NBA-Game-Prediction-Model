@@ -41,6 +41,11 @@ def test_parse_core_odds_filters_out_of_range_and_uses_median_for_other_books() 
     assert ou == pytest.approx(222.0)
     assert provider == "median"
 
+    single_payload = {"items": [{"provider": {"name": "Unibet"}, "overUnder": 221.5}]}
+    ou_single, prov_single = parse_core_odds_over_under(single_payload)
+    assert ou_single == pytest.approx(221.5)
+    assert prov_single == "Unibet"
+
     assert parse_core_odds_over_under({}) == (None, None)
 
 
