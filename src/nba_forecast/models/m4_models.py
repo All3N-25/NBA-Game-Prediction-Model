@@ -6,6 +6,18 @@ from nba_forecast.contracts import PropId
 from nba_forecast.models.m3_models import M3_FEATURE_SUBSETS, M3PropModel
 
 M4_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = dict(M3_FEATURE_SUBSETS)
+M4_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1] = M3_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1] + (
+    "market_total",
+    "market_total_available",
+    "market_total_vs_team_exp",
+    "market_implied_home_pts",
+    "market_implied_away_pts",
+    "market_implied_min_team_pts",
+    "market_exp_home_q1",
+    "market_exp_away_q1",
+    "market_min_exp_q1",
+    "market_q1_analytical_both_25",
+)
 
 
 class M4PropModel(M3PropModel):

@@ -420,6 +420,7 @@ def build_pregame_features(
     *,
     pbp_spread_df: pd.DataFrame | None = None,
     injured_out_by_game: Mapping[int, frozenset[int]] | None = None,
+    espn_context_df: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Build strictly causal pre-game feature matrix aligned with games_df."""
     ordered_games = games_df.sort_values(["game_date_time", "game_id"]).reset_index(drop=True)
@@ -541,6 +542,44 @@ def build_pregame_features(
     extra_cols["diff_tov_ewm25"] = merged["home_tov_ewm25"] - merged["away_tov_ewm25"]
     extra_cols["diff_foul_ewm25"] = merged["home_fouls_ewm25"] - merged["away_fouls_ewm25"]
     extra_cols["diff_bench_ewm25"] = merged["home_bench_for_ewm25"] - merged["away_bench_for_ewm25"]
+
+    # Pre-game market over/under total with causal scoring-based fallback
+    fallback_total = 0.5 * (
+        merged["home_pts_for_r15"].fillna(113.0) + merged["away_pts_against_r15"].fillna(113.0)
+    ) + 0.5 * (
+        merged["away_pts_for_r15"].fillna(113.0) + merged["home_pts_against_r15"].fillna(113.0)
+    )
+    if espn_context_df is not None and "over_under" in espn_context_df.columns:
+        ou_map = espn_context_df[["game_id", "over_under"]].drop_duplicates("game_id")
+        ou_merged = merged[["game_id"]].merge(ou_map, on="game_id", how="left")
+        raw_total = pd.to_numeric(ou_merged["over_under"], errors="coerce")
+        raw_total = raw_total.where((raw_total >= 170.0) & (raw_total <= 290.0))
+        raw_total.index = merged.index
+    else:
+        raw_total = pd.Series(np.nan, index=merged.index, dtype=np.float64)
+
+    market_total = raw_total.fillna(fallback_total)
+    market_implied_home_pts = 0.5 * (market_total + market_spread)
+    market_implied_away_pts = 0.5 * (market_total - market_spread)
+    market_exp_home_q1 = 0.25 * market_implied_home_pts
+    market_exp_away_q1 = 0.25 * market_implied_away_pts
+    p_h_mkt_q1 = 1.0 - norm.cdf((24.5 - market_exp_home_q1.to_numpy()) / 6.2)
+    p_a_mkt_q1 = 1.0 - norm.cdf((24.5 - market_exp_away_q1.to_numpy()) / 6.2)
+
+    extra_cols["market_total_available"] = raw_total.notna().astype(np.float64)
+    extra_cols["market_total"] = market_total
+    extra_cols["market_total_vs_team_exp"] = market_total - fallback_total
+    extra_cols["market_implied_home_pts"] = market_implied_home_pts
+    extra_cols["market_implied_away_pts"] = market_implied_away_pts
+    extra_cols["market_implied_min_team_pts"] = np.minimum(
+        market_implied_home_pts, market_implied_away_pts
+    )
+    extra_cols["market_exp_home_q1"] = market_exp_home_q1
+    extra_cols["market_exp_away_q1"] = market_exp_away_q1
+    extra_cols["market_min_exp_q1"] = np.minimum(market_exp_home_q1, market_exp_away_q1)
+    extra_cols["market_q1_analytical_both_25"] = pd.Series(
+        p_h_mkt_q1 * p_a_mkt_q1, index=merged.index
+    )
 
     merged = pd.concat([merged, pd.DataFrame(extra_cols, index=merged.index)], axis=1)
     feature_names = [c for c in merged.columns if c != "game_id"]

@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from nba_forecast.contracts import ALL_PROPS, ForecastItem, GameForecastPayload, PropId
+from nba_forecast.data.espn_context import load_espn_context_frame
 from nba_forecast.data.espn_live import EspnLiveContextProvider
 from nba_forecast.data.fetch import DEFAULT_SEASONS, fetch_all
 from nba_forecast.eval import AUX_GAME_COLUMNS, run_walk_forward_backtest
@@ -65,12 +66,14 @@ def cmd_build_dataset(
     team_box_df = pd.concat(tb_frames, ignore_index=True)
     player_box_df = pd.concat(pb_frames, ignore_index=True)
     pbp_spread_df = _load_pbp_spread_frame(raw_dir)
+    espn_context_df = load_espn_context_frame(raw_dir)
 
     features_df, feature_names = build_pregame_features(
         games_df,
         team_box_df,
         player_box_df,
         pbp_spread_df=pbp_spread_df,
+        espn_context_df=espn_context_df,
     )
     PROCESSED_FEATURES_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = PROCESSED_FEATURES_PATH.with_suffix(".parquet.tmp")
@@ -275,6 +278,7 @@ def cmd_submit(
         team_box_df = pd.concat(tb_frames, ignore_index=True)
         player_box_df = pd.concat(pb_frames, ignore_index=True)
         pbp_spread_df = _load_pbp_spread_frame(raw_dir)
+        espn_context_df = load_espn_context_frame(raw_dir)
         sched_2027_df = pd.read_parquet(raw_dir / "schedule" / "2027.parquet")
 
         with EspnLiveContextProvider(timeout_seconds=6.0) as espn_provider:
@@ -286,6 +290,7 @@ def cmd_submit(
                 pbp_spread_df,
                 sched_2027_df,
                 espn_provider=espn_provider,
+                espn_context_df=espn_context_df,
             )
 
         if up_feats_df.empty:
