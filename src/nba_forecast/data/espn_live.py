@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from nba_forecast.data.espn_context import is_excluded_odds_provider, normalize_official_name
 from nba_forecast.odds import OddsSnapshot
 from nba_forecast.submission import with_exponential_backoff
 
@@ -34,11 +35,23 @@ def normalize_espn_summary(game_id: str, payload: dict[str, Any]) -> EspnGameCon
     odds: OddsSnapshot | None = None
     pickcenter = payload.get("pickcenter")
     if isinstance(pickcenter, list) and pickcenter:
-        first = pickcenter[0] if isinstance(pickcenter[0], dict) else {}
+        first: dict[str, Any] = {}
+        for entry in pickcenter:
+            if not isinstance(entry, dict):
+                continue
+            prov_name = str((entry.get("provider") or {}).get("name") or "")
+            if not is_excluded_odds_provider(prov_name):
+                first = entry
+                break
+        if not first and isinstance(pickcenter[0], dict):
+            first = pickcenter[0]
         raw_spread = first.get("spread")
         # ESPN positive spread means home is underdog; normalize so positive = home favored
         spread_home_fav = -float(raw_spread) if raw_spread is not None else None
-        total_pts = float(first["overUnder"]) if first.get("overUnder") is not None else None
+        raw_total = first.get("overUnder")
+        total_pts = float(raw_total) if raw_total is not None else None
+        if total_pts is not None and not (170.0 <= total_pts <= 290.0):
+            total_pts = None
 
         home_odds = first.get("homeTeamOdds") or {}
         away_odds = first.get("awayTeamOdds") or {}
@@ -63,11 +76,13 @@ def normalize_espn_summary(game_id: str, payload: dict[str, Any]) -> EspnGameCon
 
     game_info = payload.get("gameInfo") or {}
     raw_officials = game_info.get("officials") or []
-    officials = tuple(
-        str(o["displayName"]).strip()
-        for o in raw_officials
-        if isinstance(o, dict) and o.get("displayName")
-    )
+    officials_list: list[str] = []
+    for o in raw_officials:
+        if isinstance(o, dict) and o.get("displayName"):
+            clean = normalize_official_name(str(o["displayName"]))
+            if clean:
+                officials_list.append(clean)
+    officials = tuple(officials_list)
 
     out_ids: set[int] = set()
     raw_injuries = payload.get("injuries") or []

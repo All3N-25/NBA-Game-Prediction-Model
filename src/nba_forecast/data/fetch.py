@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 import pyarrow.parquet as pq
 
+from nba_forecast.data.espn_context import fetch_espn_context_seasons
 from nba_forecast.submission import with_exponential_backoff
 
 logger = logging.getLogger(__name__)
@@ -91,8 +92,9 @@ def fetch_all(
     *,
     refresh_active: bool = True,
     refresh_all: bool = False,
+    include_espn_context: bool = True,
 ) -> list[Path]:
-    """Fetch all 4 NBA datasets across requested seasons."""
+    """Fetch all 4 NBA datasets (and optionally ESPN odds/officials) across requested seasons."""
     downloaded: list[Path] = []
     timeout = httpx.Timeout(60.0, connect=15.0)
     with httpx.Client(follow_redirects=True, timeout=timeout) as client:
@@ -103,6 +105,15 @@ def fetch_all(
                     client, spec, season, raw_dir, refresh=refresh
                 )
                 downloaded.append(path)
+    if include_espn_context:
+        downloaded.extend(
+            fetch_espn_context_seasons(
+                seasons=seasons,
+                raw_dir=raw_dir,
+                refresh_active=refresh_active,
+                refresh_all=refresh_all,
+            )
+        )
     return downloaded
 
 
