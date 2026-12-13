@@ -254,6 +254,9 @@ class M3PropModel:
         aux_train: pd.DataFrame | None = None,
         aux_cal: pd.DataFrame | None = None,
     ) -> M3PropModel:
+        x_full = pd.concat([x_train, x_cal], ignore_index=True)
+        y_full = np.concatenate([y_train, y_cal])
+
         if self.prop_id == PropId.HOME_WIN and "market_home_spread" in x_train.columns:
             self._mode = "lr_only"
             self._cols = ["market_home_spread"]
@@ -263,64 +266,61 @@ class M3PropModel:
                     ("clf", LogisticRegression(alpha=1.0, max_iter=1000, solver="lbfgs")),
                 ]
             )
-            self._lr.fit(x_train[self._cols], y_train)
+            self._lr.fit(x_full[self._cols], y_full)
             self._cal = ProbabilityCalibrator(method="identity")
             return self
 
         if self.prop_id == PropId.BOTH_LEAD_Q4:
             self._mode = "lr_only"
             wanted = M3_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
-            x_tr = self._select_cols(x_train, wanted)
-            x_c = self._select_cols(x_cal, wanted)
-            self._lr = _make_lr(alpha=20.0)
-            self._lr.fit(x_tr, y_train)
-            self._cal = ProbabilityCalibrator(method="platt").fit(
-                self._lr.predict_proba(x_c)[:, 1], y_cal
-            )
+            x_f = self._select_cols(x_full, wanted)
+            self._lr = _make_lr(alpha=50.0)
+            self._lr.fit(x_f, y_full)
+            self._cal = ProbabilityCalibrator(method="identity")
             return self
 
         if self.prop_id in _MARGIN_TARGETS and aux_train is not None:
             col_a, col_b, thresh, ridge_alpha = _MARGIN_TARGETS[self.prop_id]
             if col_a in aux_train.columns and col_b in aux_train.columns:
-                y_cont = (aux_train[col_a] - aux_train[col_b]).to_numpy(dtype=np.float64)
-                mask = np.isfinite(y_cont)
-                if int(mask.sum()) >= 50:
-                    self._mode = "margin_blend"
+                y_cont_tr = (aux_train[col_a] - aux_train[col_b]).to_numpy(dtype=np.float64)
+                mask_tr = np.isfinite(y_cont_tr)
+                if int(mask_tr.sum()) >= 50:
+                    self._mode = "margin_native"
                     self._thresh = thresh
                     wanted = M3_FEATURE_SUBSETS[self.prop_id]
                     x_tr = self._select_cols(x_train, wanted)
                     x_c = self._select_cols(x_cal, wanted)
-                    self._reg_a = _make_ridge(alpha=ridge_alpha)
-                    self._reg_a.fit(x_tr.iloc[mask], y_cont[mask])
 
-                    # Use out-of-sample cal residuals for sigma when available
+                    reg_tr = _make_ridge(alpha=ridge_alpha)
+                    reg_tr.fit(x_tr.iloc[mask_tr], y_cont_tr[mask_tr])
+
                     if (
                         aux_cal is not None
                         and col_a in aux_cal.columns
                         and col_b in aux_cal.columns
                     ):
-                        yc_cont = (aux_cal[col_a] - aux_cal[col_b]).to_numpy(dtype=np.float64)
-                        cmask = np.isfinite(yc_cont)
-                        if int(cmask.sum()) >= 30:
-                            c_resid = yc_cont[cmask] - self._reg_a.predict(x_c.iloc[cmask])
+                        y_cont_c = (aux_cal[col_a] - aux_cal[col_b]).to_numpy(dtype=np.float64)
+                        mask_c = np.isfinite(y_cont_c)
+                        if int(mask_c.sum()) >= 30:
+                            c_resid = y_cont_c[mask_c] - reg_tr.predict(x_c.iloc[mask_c])
                             self._sigma_a = max(1e-3, float(np.std(c_resid)))
-                        else:
-                            resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
-                            self._sigma_a = max(1e-3, float(np.std(resid)))
-                    else:
-                        resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
-                        self._sigma_a = max(1e-3, float(np.std(resid)))
+                            aux_full = pd.concat([aux_train, aux_cal], ignore_index=True)
+                            y_cont_f = (aux_full[col_a] - aux_full[col_b]).to_numpy(
+                                dtype=np.float64
+                            )
+                            mask_f = np.isfinite(y_cont_f)
+                            x_f = self._select_cols(x_full, wanted)
+                            self._reg_a = _make_ridge(alpha=ridge_alpha)
+                            self._reg_a.fit(x_f.iloc[mask_f], y_cont_f[mask_f])
+                            self._lr = _make_lr(alpha=40.0)
+                            self._lr.fit(x_f, y_full)
+                            return self
 
-                    raw_cdf_cal = 1.0 - norm.cdf(
-                        (self._thresh - self._reg_a.predict(x_c)) / self._sigma_a
-                    )
-                    self._cal = ProbabilityCalibrator(method="platt").fit(raw_cdf_cal, y_cal)
-
-                    self._lr = _make_lr(alpha=30.0)
+                    resid = y_cont_tr[mask_tr] - reg_tr.predict(x_tr.iloc[mask_tr])
+                    self._sigma_a = max(1e-3, float(np.std(resid)))
+                    self._reg_a = reg_tr
+                    self._lr = _make_lr(alpha=40.0)
                     self._lr.fit(x_tr, y_train)
-                    self._cal_b = ProbabilityCalibrator(method="platt").fit(
-                        self._lr.predict_proba(x_c)[:, 1], y_cal
-                    )
                     return self
 
         if (
@@ -329,27 +329,64 @@ class M3PropModel:
             and "home_q1_pts" in aux_train.columns
             and "away_q1_pts" in aux_train.columns
         ):
-            yh = aux_train["home_q1_pts"].to_numpy(dtype=np.float64)
-            ya = aux_train["away_q1_pts"].to_numpy(dtype=np.float64)
-            mask = np.isfinite(yh) & np.isfinite(ya)
-            if int(mask.sum()) >= 50:
+            yh_tr = aux_train["home_q1_pts"].to_numpy(dtype=np.float64)
+            ya_tr = aux_train["away_q1_pts"].to_numpy(dtype=np.float64)
+            mask_tr = np.isfinite(yh_tr) & np.isfinite(ya_tr)
+            if int(mask_tr.sum()) >= 50:
                 self._mode = "joint_q1_cdf"
                 self._thresh = 24.5
                 wanted = M3_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1]
                 x_tr = self._select_cols(x_train, wanted)
                 x_c = self._select_cols(x_cal, wanted)
-                self._reg_a = _make_ridge(alpha=500.0)
-                self._reg_b = _make_ridge(alpha=500.0)
-                self._reg_a.fit(x_tr.iloc[mask], yh[mask])
-                self._reg_b.fit(x_tr.iloc[mask], ya[mask])
+
+                rh_tr = _make_ridge(alpha=500.0).fit(x_tr.iloc[mask_tr], yh_tr[mask_tr])
+                ra_tr = _make_ridge(alpha=500.0).fit(x_tr.iloc[mask_tr], ya_tr[mask_tr])
+
+                if (
+                    aux_cal is not None
+                    and "home_q1_pts" in aux_cal.columns
+                    and "away_q1_pts" in aux_cal.columns
+                ):
+                    yh_c = aux_cal["home_q1_pts"].to_numpy(dtype=np.float64)
+                    ya_c = aux_cal["away_q1_pts"].to_numpy(dtype=np.float64)
+                    mask_c = np.isfinite(yh_c) & np.isfinite(ya_c)
+                    if int(mask_c.sum()) >= 30:
+                        self._sigma_a = max(
+                            1e-3, float(np.std(yh_c[mask_c] - rh_tr.predict(x_c.iloc[mask_c])))
+                        )
+                        self._sigma_b = max(
+                            1e-3, float(np.std(ya_c[mask_c] - ra_tr.predict(x_c.iloc[mask_c])))
+                        )
+                        p_cal_h = 1.0 - norm.cdf(
+                            (self._thresh - rh_tr.predict(x_c)) / self._sigma_a
+                        )
+                        p_cal_a = 1.0 - norm.cdf(
+                            (self._thresh - ra_tr.predict(x_c)) / self._sigma_b
+                        )
+                        self._cal = ProbabilityCalibrator(method="platt").fit(
+                            p_cal_h * p_cal_a, y_cal
+                        )
+
+                        aux_full = pd.concat([aux_train, aux_cal], ignore_index=True)
+                        yh_f = aux_full["home_q1_pts"].to_numpy(dtype=np.float64)
+                        ya_f = aux_full["away_q1_pts"].to_numpy(dtype=np.float64)
+                        mask_f = np.isfinite(yh_f) & np.isfinite(ya_f)
+                        x_f = self._select_cols(x_full, wanted)
+                        self._reg_a = _make_ridge(alpha=500.0).fit(x_f.iloc[mask_f], yh_f[mask_f])
+                        self._reg_b = _make_ridge(alpha=500.0).fit(x_f.iloc[mask_f], ya_f[mask_f])
+                        return self
+
                 self._sigma_a = max(
-                    1e-3, float(np.std(yh[mask] - self._reg_a.predict(x_tr.iloc[mask])))
+                    1e-3, float(np.std(yh_tr[mask_tr] - rh_tr.predict(x_tr.iloc[mask_tr])))
                 )
                 self._sigma_b = max(
-                    1e-3, float(np.std(ya[mask] - self._reg_b.predict(x_tr.iloc[mask])))
+                    1e-3, float(np.std(ya_tr[mask_tr] - ra_tr.predict(x_tr.iloc[mask_tr])))
                 )
-                raw_cal = self._raw_joint_q1(x_c)
-                self._cal = ProbabilityCalibrator(method="platt").fit(raw_cal, y_cal)
+                self._reg_a = rh_tr
+                self._reg_b = ra_tr
+                self._cal = ProbabilityCalibrator(method="platt").fit(
+                    self._raw_joint_q1(x_c), y_cal
+                )
                 return self
 
         # Fixed 50/50 calibrated LR + shallow LGBM (no cal_idx grid-search double-dipping)
@@ -392,16 +429,10 @@ class M3PropModel:
         if self._mode == "lr_only" and self._lr is not None and self._cal is not None:
             raw = self._lr.predict_proba(x[self._cols])[:, 1]
             return self._cal.transform(raw)
-        if (
-            self._mode == "margin_blend"
-            and self._reg_a is not None
-            and self._lr is not None
-            and self._cal is not None
-            and self._cal_b is not None
-        ):
+        if self._mode == "margin_native" and self._reg_a is not None and self._lr is not None:
             z = (self._thresh - self._reg_a.predict(x[self._cols])) / self._sigma_a
-            p_cdf = self._cal.transform(1.0 - norm.cdf(z))
-            p_lr = self._cal_b.transform(self._lr.predict_proba(x[self._cols])[:, 1])
+            p_cdf = 1.0 - norm.cdf(z)
+            p_lr = self._lr.predict_proba(x[self._cols])[:, 1]
             return np.clip(0.65 * p_cdf + 0.35 * p_lr, 0.01, 0.99)
         if (
             self._mode == "joint_q1_cdf"
