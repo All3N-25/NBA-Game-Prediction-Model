@@ -179,19 +179,27 @@ def _build_team_game_rows(
 
     long = pd.concat([home_rows, away_rows], ignore_index=True)
 
-    tb_cols = tb[
-        [
-            "game_id",
-            "team_id",
-            "total_turnovers",
-            "fouls",
-            "three_point_field_goals_made",
-            "three_point_field_goals_attempted",
-            "field_goals_attempted",
-            "free_throws_attempted",
-            "offensive_rebounds",
-        ]
-    ].rename(
+    base_tb_cols = [
+        "game_id",
+        "team_id",
+        "total_turnovers",
+        "fouls",
+        "three_point_field_goals_made",
+        "three_point_field_goals_attempted",
+        "field_goals_attempted",
+        "free_throws_attempted",
+        "offensive_rebounds",
+    ]
+    opt_tb_cols = [
+        "steals",
+        "points_in_paint",
+        "fast_break_points",
+        "assists",
+        "total_rebounds",
+        "largest_lead",
+    ]
+    present_opt = [c for c in opt_tb_cols if c in tb.columns]
+    tb_cols = tb[base_tb_cols + present_opt].rename(
         columns={
             "total_turnovers": "tov",
             "three_point_field_goals_made": "fg3m",
@@ -201,6 +209,12 @@ def _build_team_game_rows(
             "offensive_rebounds": "oreb",
         }
     )
+    for c in opt_tb_cols:
+        if c not in tb_cols.columns:
+            tb_cols[c] = np.nan
+        else:
+            tb_cols[c] = pd.to_numeric(tb_cols[c], errors="coerce")
+
     opp_tb = tb_cols.rename(
         columns={
             "team_id": "opp_id",
@@ -211,6 +225,12 @@ def _build_team_game_rows(
             "fga": "opp_fga",
             "fta": "opp_fta",
             "oreb": "opp_oreb",
+            "steals": "opp_steals",
+            "points_in_paint": "opp_points_in_paint",
+            "fast_break_points": "opp_fast_break_points",
+            "assists": "opp_assists",
+            "total_rebounds": "opp_total_rebounds",
+            "largest_lead": "opp_largest_lead",
         }
     )
 
@@ -233,6 +253,18 @@ def _build_team_game_rows(
     long["pace_proxy"] = (
         long["fga"] - long["oreb"] + long["tov"] + 0.44 * long["fta"]
     ).astype(np.float64)
+    pace_safe = long["pace_proxy"].clip(lower=60.0)
+    fga_safe = long["fga"].clip(lower=50.0)
+    opp_fga_safe = long["opp_fga"].clip(lower=50.0)
+    long["tov_rate"] = long["tov"] / pace_safe
+    long["opp_tov_rate"] = long["opp_tov"] / pace_safe
+    long["foul_rate"] = long["fouls"] / pace_safe
+    long["opp_foul_rate"] = long["opp_fouls"] / pace_safe
+    long["fta_rate"] = long["fta"] / fga_safe
+    long["opp_fta_rate"] = long["opp_fta"] / opp_fga_safe
+    long["fg3a_rate"] = long["fg3a"] / fga_safe
+    long["off_rtg"] = (long["pts_for"] / pace_safe) * 100.0
+    long["def_rtg"] = (long["pts_against"] / pace_safe) * 100.0
     return long.sort_values(["team_id", "game_date_time", "game_id"]).reset_index(drop=True)
 
 
@@ -325,6 +357,49 @@ def _add_causal_team_rolling(long_df: pd.DataFrame) -> pd.DataFrame:
         s_grp = shifted.groupby(df["team_id"], sort=False)
         new_cols[f"{col}_std15"] = (
             s_grp.rolling(15, min_periods=2).std().reset_index(level=0, drop=True)
+        )
+
+    ewm_cols = (
+        "tov",
+        "opp_tov",
+        "tov_rate",
+        "opp_tov_rate",
+        "steals",
+        "opp_steals",
+        "fouls",
+        "opp_fouls",
+        "foul_rate",
+        "opp_foul_rate",
+        "fta",
+        "opp_fta",
+        "fta_rate",
+        "opp_fta_rate",
+        "points_in_paint",
+        "opp_points_in_paint",
+        "fg3a_rate",
+        "fg3a",
+        "opp_fg3a",
+        "pace_proxy",
+        "off_rtg",
+        "def_rtg",
+        "q1_for",
+        "q1_against",
+        "bench_for",
+        "bench_against",
+        "total_rebounds",
+        "opp_total_rebounds",
+        "largest_lead",
+        "fast_break_points",
+        "assists",
+    )
+    for col in ewm_cols:
+        shifted = grouped[col].shift(1)
+        s_grp = shifted.groupby(df["team_id"], sort=False)
+        new_cols[f"{col}_ewm25"] = s_grp.transform(
+            lambda s: s.ewm(span=25, min_periods=1).mean()
+        )
+        new_cols[f"{col}_ewm60"] = s_grp.transform(
+            lambda s: s.ewm(span=60, min_periods=1).mean()
         )
 
     out = pd.concat(
@@ -449,6 +524,23 @@ def build_pregame_features(
     p_h_q1_25 = 1.0 - norm.cdf((24.5 - exp_home_q1.to_numpy()) / 6.2)
     p_a_q1_25 = 1.0 - norm.cdf((24.5 - exp_away_q1.to_numpy()) / 6.2)
     extra_cols["q1_analytical_both_25"] = pd.Series(p_h_q1_25 * p_a_q1_25, index=merged.index)
+
+    # Spread-adjusted Q1 expectations and EWMA pace/scoring context
+    exp_home_q1_sp = exp_home_q1 + 0.25 * market_spread
+    exp_away_q1_sp = exp_away_q1 - 0.25 * market_spread
+    extra_cols["exp_home_q1_spread"] = exp_home_q1_sp
+    extra_cols["exp_away_q1_spread"] = exp_away_q1_sp
+    p_h_q1_sp = 1.0 - norm.cdf((24.5 - exp_home_q1_sp.to_numpy()) / 6.2)
+    p_a_q1_sp = 1.0 - norm.cdf((24.5 - exp_away_q1_sp.to_numpy()) / 6.2)
+    extra_cols["q1_spread_analytical_both_25"] = pd.Series(
+        p_h_q1_sp * p_a_q1_sp, index=merged.index
+    )
+    extra_cols["sum_pace_ewm25"] = merged["home_pace_proxy_ewm25"] + merged["away_pace_proxy_ewm25"]
+    extra_cols["sum_off_rtg_ewm25"] = merged["home_off_rtg_ewm25"] + merged["away_off_rtg_ewm25"]
+    extra_cols["sum_def_rtg_ewm25"] = merged["home_def_rtg_ewm25"] + merged["away_def_rtg_ewm25"]
+    extra_cols["diff_tov_ewm25"] = merged["home_tov_ewm25"] - merged["away_tov_ewm25"]
+    extra_cols["diff_foul_ewm25"] = merged["home_fouls_ewm25"] - merged["away_fouls_ewm25"]
+    extra_cols["diff_bench_ewm25"] = merged["home_bench_for_ewm25"] - merged["away_bench_for_ewm25"]
 
     merged = pd.concat([merged, pd.DataFrame(extra_cols, index=merged.index)], axis=1)
     feature_names = [c for c in merged.columns if c != "game_id"]

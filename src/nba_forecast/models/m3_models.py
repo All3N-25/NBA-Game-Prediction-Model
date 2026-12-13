@@ -14,10 +14,117 @@ from nba_forecast.calibration import ProbabilityCalibrator
 from nba_forecast.contracts import PropId, to_probability_int
 from nba_forecast.models.prop_models import PROP_FEATURE_SUBSETS, PropSpecificEnsembleModel
 
-_MARGIN_TARGETS: dict[PropId, tuple[str, str, float]] = {
-    PropId.HOME_MORE_TURNOVERS: ("home_turnovers", "away_turnovers", 0.5),
-    PropId.HOME_MORE_PERSONAL_FOULS: ("home_fouls", "away_fouls", 0.5),
-    PropId.HOME_BENCH_OUTSCORES_AWAY: ("home_bench_pts", "away_bench_pts", 0.5),
+_MARGIN_TARGETS: dict[PropId, tuple[str, str, float, float]] = {
+    PropId.HOME_MORE_TURNOVERS: ("home_turnovers", "away_turnovers", 0.5, 500.0),
+    PropId.HOME_MORE_PERSONAL_FOULS: ("home_fouls", "away_fouls", 0.5, 500.0),
+    PropId.HOME_BENCH_OUTSCORES_AWAY: ("home_bench_pts", "away_bench_pts", 0.5, 300.0),
+}
+
+M3_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = {
+    PropId.HOME_MORE_TURNOVERS: (
+        "market_home_spread",
+        "diff_rest_days",
+        "home_is_b2b",
+        "away_is_b2b",
+        "home_tov_ewm25",
+        "away_tov_ewm25",
+        "home_opp_tov_ewm25",
+        "away_opp_tov_ewm25",
+        "home_tov_ewm60",
+        "away_tov_ewm60",
+        "home_opp_tov_ewm60",
+        "away_opp_tov_ewm60",
+        "home_tov_rate_ewm25",
+        "away_tov_rate_ewm25",
+        "home_opp_tov_rate_ewm25",
+        "away_opp_tov_rate_ewm25",
+        "home_steals_ewm25",
+        "away_steals_ewm25",
+        "home_opp_steals_ewm25",
+        "away_opp_steals_ewm25",
+        "home_steals_ewm60",
+        "away_steals_ewm60",
+        "home_opp_steals_ewm60",
+        "away_opp_steals_ewm60",
+    ),
+    PropId.HOME_MORE_PERSONAL_FOULS: (
+        "market_home_spread",
+        "diff_rest_days",
+        "home_is_b2b",
+        "away_is_b2b",
+        "home_fouls_ewm25",
+        "away_fouls_ewm25",
+        "home_opp_fouls_ewm25",
+        "away_opp_fouls_ewm25",
+        "home_fouls_ewm60",
+        "away_fouls_ewm60",
+        "home_opp_fouls_ewm60",
+        "away_opp_fouls_ewm60",
+        "home_foul_rate_ewm25",
+        "away_foul_rate_ewm25",
+        "home_opp_foul_rate_ewm25",
+        "away_opp_foul_rate_ewm25",
+        "home_fta_rate_ewm25",
+        "away_fta_rate_ewm25",
+        "home_opp_fta_rate_ewm25",
+        "away_opp_fta_rate_ewm25",
+        "home_fta_ewm25",
+        "away_fta_ewm25",
+        "home_opp_fta_ewm25",
+        "away_opp_fta_ewm25",
+        "home_points_in_paint_ewm25",
+        "away_points_in_paint_ewm25",
+        "home_opp_points_in_paint_ewm25",
+        "away_opp_points_in_paint_ewm25",
+        "home_fg3a_rate_ewm25",
+        "away_fg3a_rate_ewm25",
+    ),
+    PropId.HOME_BENCH_OUTSCORES_AWAY: (
+        "proj_bench_pts_diff",
+        "proj_home_bench_pts",
+        "proj_away_bench_pts",
+        "diff_bench_ewm25",
+        "home_bench_for_ewm25",
+        "away_bench_for_ewm25",
+        "home_bench_against_ewm25",
+        "away_bench_against_ewm25",
+        "home_bench_for_ewm60",
+        "away_bench_for_ewm60",
+        "home_bench_against_ewm60",
+        "away_bench_against_ewm60",
+        "market_home_spread",
+        "home_is_b2b",
+        "away_is_b2b",
+        "diff_rest_days",
+    ),
+    PropId.BOTH_SCORE_25_Q1: (
+        "q1_analytical_both_25",
+        "min_exp_q1",
+        "sum_exp_q1",
+        "exp_home_q1",
+        "exp_away_q1",
+        "home_q1_for_r15",
+        "away_q1_for_r15",
+        "home_q1_against_r15",
+        "away_q1_against_r15",
+        "home_q1_ge25_r15",
+        "away_q1_ge25_r15",
+        "home_q1_opp_ge25_r15",
+        "away_q1_opp_ge25_r15",
+        "sum_pace_proxy_r15",
+        "sum_pts_for_r15",
+        "market_abs_spread",
+        "home_is_b2b",
+        "away_is_b2b",
+        "market_home_spread",
+        "home_pts_for_r15",
+        "away_pts_for_r15",
+        "home_pts_against_r15",
+        "away_pts_against_r15",
+        "home_pace_proxy_r15",
+        "away_pace_proxy_r15",
+    ),
+    PropId.BOTH_LEAD_Q4: PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4],
 }
 
 
@@ -90,8 +197,11 @@ class M3PropModel:
 
         if self.prop_id == PropId.BOTH_LEAD_Q4:
             self._mode = "lr_only"
-            x_tr = self._select_cols(x_train, PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4])
-            x_c = self._select_cols(x_cal, PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4])
+            wanted = M3_FEATURE_SUBSETS.get(
+                PropId.BOTH_LEAD_Q4, PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
+            )
+            x_tr = self._select_cols(x_train, wanted)
+            x_c = self._select_cols(x_cal, wanted)
             self._lr = Pipeline(
                 [
                     ("imputer", SimpleImputer(strategy="median")),
@@ -106,16 +216,19 @@ class M3PropModel:
             return self
 
         if self.prop_id in _MARGIN_TARGETS and aux_train is not None:
-            col_a, col_b, thresh = _MARGIN_TARGETS[self.prop_id]
+            col_a, col_b, thresh, ridge_alpha = _MARGIN_TARGETS[self.prop_id]
             if col_a in aux_train.columns and col_b in aux_train.columns:
                 y_cont = (aux_train[col_a] - aux_train[col_b]).to_numpy(dtype=np.float64)
                 mask = np.isfinite(y_cont)
                 if int(mask.sum()) >= 50:
                     self._mode = "margin_cdf"
                     self._thresh = thresh
-                    x_tr = self._select_cols(x_train, PROP_FEATURE_SUBSETS[self.prop_id])
-                    x_c = self._select_cols(x_cal, PROP_FEATURE_SUBSETS[self.prop_id])
-                    self._reg_a = _make_ridge(alpha=200.0)
+                    wanted = M3_FEATURE_SUBSETS.get(
+                        self.prop_id, PROP_FEATURE_SUBSETS[self.prop_id]
+                    )
+                    x_tr = self._select_cols(x_train, wanted)
+                    x_c = self._select_cols(x_cal, wanted)
+                    self._reg_a = _make_ridge(alpha=ridge_alpha)
                     self._reg_a.fit(x_tr.iloc[mask], y_cont[mask])
                     resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
                     self._sigma_a = max(1e-3, float(np.std(resid)))
@@ -137,18 +250,9 @@ class M3PropModel:
             if int(mask.sum()) >= 50:
                 self._mode = "joint_q1_cdf"
                 self._thresh = 24.5
-                wanted = PROP_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1] + (
-                    "market_home_spread",
-                    "home_pts_for_r15",
-                    "away_pts_for_r15",
-                    "home_pts_against_r15",
-                    "away_pts_against_r15",
-                    "home_pace_proxy_r15",
-                    "away_pace_proxy_r15",
-                )
-                wanted_dedup = tuple(dict.fromkeys(wanted))
-                x_tr = self._select_cols(x_train, wanted_dedup)
-                x_c = self._select_cols(x_cal, wanted_dedup)
+                wanted = M3_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1]
+                x_tr = self._select_cols(x_train, wanted)
+                x_c = self._select_cols(x_cal, wanted)
                 self._reg_a = _make_ridge(alpha=500.0)
                 self._reg_b = _make_ridge(alpha=500.0)
                 self._reg_a.fit(x_tr.iloc[mask], yh[mask])
