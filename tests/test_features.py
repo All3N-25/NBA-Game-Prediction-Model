@@ -152,6 +152,14 @@ def test_mutating_future_game_causes_zero_change_in_earlier_features() -> None:
         f1.loc[f1["game_id"] == 2001, "pb_prob_any_30_pts"].to_numpy(),
         f3.loc[f3["game_id"] == 2001, "pb_prob_any_30_pts"].to_numpy(),
     )
+    assert not np.allclose(
+        f1.loc[f1["game_id"] == 2001, "home_tov_ewm25"].to_numpy(),
+        f3.loc[f3["game_id"] == 2001, "home_tov_ewm25"].to_numpy(),
+    )
+    assert not np.allclose(
+        f1.loc[f1["game_id"] == 2001, "cont_pb_any_30_pts"].to_numpy(),
+        f3.loc[f3["game_id"] == 2001, "cont_pb_any_30_pts"].to_numpy(),
+    )
 
 
 def test_planted_leaky_feature_fails_invariance_check() -> None:

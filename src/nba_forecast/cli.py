@@ -14,10 +14,11 @@ import pandas as pd
 from nba_forecast.contracts import ALL_PROPS, ForecastItem, GameForecastPayload, PropId
 from nba_forecast.data.espn_live import EspnLiveContextProvider
 from nba_forecast.data.fetch import DEFAULT_SEASONS, fetch_all
-from nba_forecast.eval import run_walk_forward_backtest
+from nba_forecast.eval import AUX_GAME_COLUMNS, run_walk_forward_backtest
 from nba_forecast.features import build_pregame_features
 from nba_forecast.inference import UpcomingMatch, build_upcoming_features
 from nba_forecast.labels import load_raw_and_build_labels
+from nba_forecast.models.m3_models import M3PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
 from nba_forecast.sportspredict import (
     SportsPredictClient,
@@ -34,7 +35,8 @@ logger = logging.getLogger(__name__)
 
 PROCESSED_LABELS_PATH = Path("data/processed/games_and_labels.parquet")
 PROCESSED_FEATURES_PATH = Path("data/processed/pregame_features.parquet")
-BACKTEST_REPORT_PATH = Path("artifacts/milestone2_backtest.json")
+BACKTEST_REPORT_PATH = Path("artifacts/milestone3_backtest.json")
+M2_BACKTEST_REPORT_PATH = Path("artifacts/milestone2_backtest.json")
 M1_BACKTEST_REPORT_PATH = Path("artifacts/milestone1_backtest.json")
 DRY_RUN_OUTPUT_PATH = Path("artifacts/dry_run_submissions.json")
 
@@ -125,25 +127,47 @@ def _train_prop_predictions(
     slate_df: pd.DataFrame,
     prior_df: pd.DataFrame,
     feature_names: list[str],
+    *,
+    model_choice: str = "m3",
 ) -> dict[str, list[int]]:
     cal_split = max(1, len(prior_df) - 400)
     train_df = prior_df.iloc[:cal_split]
     cal_df = prior_df.iloc[cal_split:]
+    aux_cols = [c for c in AUX_GAME_COLUMNS if c in prior_df.columns]
     preds_by_prop: dict[str, list[int]] = {}
     for prop in ALL_PROPS:
         col = prop.value
-        model = PropSpecificEnsembleModel(prop)
-        model.fit(
-            train_df[feature_names],
-            train_df[col].to_numpy(dtype=int),
-            cal_df[feature_names],
-            cal_df[col].to_numpy(dtype=int),
-        )
+        if model_choice == "m2":
+            model = PropSpecificEnsembleModel(prop)
+            model.fit(
+                train_df[feature_names],
+                train_df[col].to_numpy(dtype=int),
+                cal_df[feature_names],
+                cal_df[col].to_numpy(dtype=int),
+            )
+        else:
+            model = M3PropModel(prop)
+            if aux_cols:
+                model.fit_with_aux(
+                    train_df[feature_names],
+                    train_df[col].to_numpy(dtype=int),
+                    cal_df[feature_names],
+                    cal_df[col].to_numpy(dtype=int),
+                    aux_train=train_df[aux_cols],
+                    aux_cal=cal_df[aux_cols],
+                )
+            else:
+                model.fit(
+                    train_df[feature_names],
+                    train_df[col].to_numpy(dtype=int),
+                    cal_df[feature_names],
+                    cal_df[col].to_numpy(dtype=int),
+                )
         preds_by_prop[col] = model.predict_ints(slate_df[feature_names]).tolist()
     return preds_by_prop
 
 
-def cmd_dry_run_submit() -> int:
+def cmd_dry_run_submit(model_choice: str = "m3") -> int:
     """Train on prior games, forecast latest slate, and run DryRunSubmissionClient twice."""
     games_df, features_df, feature_names = _load_processed()
     merged = (
@@ -154,7 +178,7 @@ def cmd_dry_run_submit() -> int:
     latest_date = merged["game_date"].max()
     slate = merged[merged["game_date"] == latest_date].copy()
     prior = merged[merged["game_date"] < latest_date].copy()
-    preds_by_prop = _train_prop_predictions(slate, prior, feature_names)
+    preds_by_prop = _train_prop_predictions(slate, prior, feature_names, model_choice=model_choice)
 
     now = datetime.now(UTC)
     payloads: list[GameForecastPayload] = []
@@ -181,7 +205,12 @@ def cmd_dry_run_submit() -> int:
     return 0 if rep1.failed == 0 and rep2.failed == 0 else 1
 
 
-def cmd_submit(mode: str, raw_dir: Path = Path("data/raw")) -> int:
+def cmd_submit(
+    mode: str,
+    raw_dir: Path = Path("data/raw"),
+    *,
+    model_choice: str = "m3",
+) -> int:
     """Discover open SportsPredict matches, build upcoming features, and reconcile."""
     dry_run = mode != "live"
     cfg = SubmissionConfig.from_env()
@@ -261,7 +290,9 @@ def cmd_submit(mode: str, raw_dir: Path = Path("data/raw")) -> int:
             print("No upcoming matches resolved to NBA team features.")
             return 1
 
-        preds_by_prop = _train_prop_predictions(up_feats_df, merged, feature_names)
+        preds_by_prop = _train_prop_predictions(
+            up_feats_df, merged, feature_names, model_choice=model_choice
+        )
         preds_by_match: dict[str, dict[PropId, int]] = {}
         for idx, row in enumerate(up_feats_df.itertuples(index=False)):
             preds_by_match[str(row.match_id)] = {
@@ -315,9 +346,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("fetch")
     sub.add_parser("build-dataset")
     sub.add_parser("backtest")
-    sub.add_parser("dry-run-submit")
+    dry_p = sub.add_parser("dry-run-submit")
+    dry_p.add_argument("--model", choices=["m3", "m2"], default="m3")
     submit_p = sub.add_parser("submit")
     submit_p.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
+    submit_p.add_argument("--model", choices=["m3", "m2"], default="m3")
 
     args = parser.parse_args(argv)
     if args.command == "fetch":
@@ -330,9 +363,9 @@ def main(argv: list[str] | None = None) -> int:
         cmd_backtest()
         return 0
     if args.command == "dry-run-submit":
-        return cmd_dry_run_submit()
+        return cmd_dry_run_submit(model_choice=args.model)
     if args.command == "submit":
-        return cmd_submit(args.mode)
+        return cmd_submit(args.mode, model_choice=args.model)
     return 1
 
 
