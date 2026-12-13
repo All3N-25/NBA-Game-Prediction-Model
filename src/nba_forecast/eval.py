@@ -16,6 +16,7 @@ from nba_forecast.models.baselines import (
     PropModel,
 )
 from nba_forecast.models.m3_models import M3PropModel
+from nba_forecast.models.m4_models import M4PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
 
 AUX_GAME_COLUMNS: tuple[str, ...] = (
@@ -180,6 +181,7 @@ def run_walk_forward_backtest(
             "calibrated_lgbm": CalibratedLGBMModel,
             "m2_prop_ensemble": PropSpecificEnsembleModel,
             "m3_prop_model": M3PropModel,
+            "m4_prop_model": M4PropModel,
         }
 
     df = games_df.merge(features_df, on="game_id", how="inner").sort_values(
