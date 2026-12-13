@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from lightgbm import LGBMClassifier
 from scipy.stats import norm
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
@@ -98,6 +99,34 @@ M3_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = {
         "away_is_b2b",
         "diff_rest_days",
     ),
+    PropId.BOTH_SCORE_25_Q1: (
+        "q1_analytical_both_25",
+        "min_exp_q1",
+        "sum_exp_q1",
+        "exp_home_q1",
+        "exp_away_q1",
+        "home_q1_for_r15",
+        "away_q1_for_r15",
+        "home_q1_against_r15",
+        "away_q1_against_r15",
+        "home_q1_ge25_r15",
+        "away_q1_ge25_r15",
+        "home_q1_opp_ge25_r15",
+        "away_q1_opp_ge25_r15",
+        "sum_pace_proxy_r15",
+        "sum_pts_for_r15",
+        "market_abs_spread",
+        "home_is_b2b",
+        "away_is_b2b",
+        "market_home_spread",
+        "home_pts_for_r15",
+        "away_pts_for_r15",
+        "home_pts_against_r15",
+        "away_pts_against_r15",
+        "home_pace_proxy_r15",
+        "away_pace_proxy_r15",
+    ),
+    PropId.BOTH_LEAD_Q4: PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4],
     PropId.TWO_PLUS_DOUBLE_DOUBLES: (
         "cont_pb_2plus_dd",
         "cont_sum_p_dd",
@@ -157,34 +186,6 @@ M3_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = {
         "sum_off_rtg_ewm25",
         "sum_def_rtg_ewm25",
     ),
-    PropId.BOTH_SCORE_25_Q1: (
-        "q1_analytical_both_25",
-        "min_exp_q1",
-        "sum_exp_q1",
-        "exp_home_q1",
-        "exp_away_q1",
-        "home_q1_for_r15",
-        "away_q1_for_r15",
-        "home_q1_against_r15",
-        "away_q1_against_r15",
-        "home_q1_ge25_r15",
-        "away_q1_ge25_r15",
-        "home_q1_opp_ge25_r15",
-        "away_q1_opp_ge25_r15",
-        "sum_pace_proxy_r15",
-        "sum_pts_for_r15",
-        "market_abs_spread",
-        "home_is_b2b",
-        "away_is_b2b",
-        "market_home_spread",
-        "home_pts_for_r15",
-        "away_pts_for_r15",
-        "home_pts_against_r15",
-        "away_pts_against_r15",
-        "home_pace_proxy_r15",
-        "away_pace_proxy_r15",
-    ),
-    PropId.BOTH_LEAD_Q4: PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4],
 }
 
 
@@ -194,6 +195,16 @@ def _make_ridge(alpha: float = 200.0) -> Pipeline:
             ("imputer", SimpleImputer(strategy="median")),
             ("scaler", StandardScaler()),
             ("reg", Ridge(alpha=alpha)),
+        ]
+    )
+
+
+def _make_lr(alpha: float = 20.0) -> Pipeline:
+    return Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+            ("clf", LogisticRegression(alpha=alpha, max_iter=1000, solver="lbfgs")),
         ]
     )
 
@@ -209,12 +220,14 @@ class M3PropModel:
         self._mode = "delegate"
         self._delegate = PropSpecificEnsembleModel(prop_id=prop_id, random_state=random_state)
         self._lr: Pipeline | None = None
+        self._lgbm: LGBMClassifier | None = None
         self._reg_a: Pipeline | None = None
         self._reg_b: Pipeline | None = None
         self._sigma_a = 1.0
         self._sigma_b = 1.0
         self._thresh = 0.5
         self._cal: ProbabilityCalibrator | None = None
+        self._cal_b: ProbabilityCalibrator | None = None
         self._cols: list[str] = []
 
     def _select_cols(self, x: pd.DataFrame, wanted: tuple[str, ...]) -> pd.DataFrame:
@@ -241,7 +254,6 @@ class M3PropModel:
         aux_train: pd.DataFrame | None = None,
         aux_cal: pd.DataFrame | None = None,
     ) -> M3PropModel:
-        del aux_cal
         if self.prop_id == PropId.HOME_WIN and "market_home_spread" in x_train.columns:
             self._mode = "lr_only"
             self._cols = ["market_home_spread"]
@@ -257,18 +269,10 @@ class M3PropModel:
 
         if self.prop_id == PropId.BOTH_LEAD_Q4:
             self._mode = "lr_only"
-            wanted = M3_FEATURE_SUBSETS.get(
-                PropId.BOTH_LEAD_Q4, PROP_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
-            )
+            wanted = M3_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
             x_tr = self._select_cols(x_train, wanted)
             x_c = self._select_cols(x_cal, wanted)
-            self._lr = Pipeline(
-                [
-                    ("imputer", SimpleImputer(strategy="median")),
-                    ("scaler", StandardScaler()),
-                    ("clf", LogisticRegression(alpha=20.0, max_iter=1000, solver="lbfgs")),
-                ]
-            )
+            self._lr = _make_lr(alpha=20.0)
             self._lr.fit(x_tr, y_train)
             self._cal = ProbabilityCalibrator(method="platt").fit(
                 self._lr.predict_proba(x_c)[:, 1], y_cal
@@ -281,21 +285,42 @@ class M3PropModel:
                 y_cont = (aux_train[col_a] - aux_train[col_b]).to_numpy(dtype=np.float64)
                 mask = np.isfinite(y_cont)
                 if int(mask.sum()) >= 50:
-                    self._mode = "margin_cdf"
+                    self._mode = "margin_blend"
                     self._thresh = thresh
-                    wanted = M3_FEATURE_SUBSETS.get(
-                        self.prop_id, PROP_FEATURE_SUBSETS[self.prop_id]
-                    )
+                    wanted = M3_FEATURE_SUBSETS[self.prop_id]
                     x_tr = self._select_cols(x_train, wanted)
                     x_c = self._select_cols(x_cal, wanted)
                     self._reg_a = _make_ridge(alpha=ridge_alpha)
                     self._reg_a.fit(x_tr.iloc[mask], y_cont[mask])
-                    resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
-                    self._sigma_a = max(1e-3, float(np.std(resid)))
-                    raw_cal = 1.0 - norm.cdf(
+
+                    # Use out-of-sample cal residuals for sigma when available
+                    if (
+                        aux_cal is not None
+                        and col_a in aux_cal.columns
+                        and col_b in aux_cal.columns
+                    ):
+                        yc_cont = (aux_cal[col_a] - aux_cal[col_b]).to_numpy(dtype=np.float64)
+                        cmask = np.isfinite(yc_cont)
+                        if int(cmask.sum()) >= 30:
+                            c_resid = yc_cont[cmask] - self._reg_a.predict(x_c.iloc[cmask])
+                            self._sigma_a = max(1e-3, float(np.std(c_resid)))
+                        else:
+                            resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
+                            self._sigma_a = max(1e-3, float(np.std(resid)))
+                    else:
+                        resid = y_cont[mask] - self._reg_a.predict(x_tr.iloc[mask])
+                        self._sigma_a = max(1e-3, float(np.std(resid)))
+
+                    raw_cdf_cal = 1.0 - norm.cdf(
                         (self._thresh - self._reg_a.predict(x_c)) / self._sigma_a
                     )
-                    self._cal = ProbabilityCalibrator(method="platt").fit(raw_cal, y_cal)
+                    self._cal = ProbabilityCalibrator(method="platt").fit(raw_cdf_cal, y_cal)
+
+                    self._lr = _make_lr(alpha=30.0)
+                    self._lr.fit(x_tr, y_train)
+                    self._cal_b = ProbabilityCalibrator(method="platt").fit(
+                        self._lr.predict_proba(x_c)[:, 1], y_cal
+                    )
                     return self
 
         if (
@@ -327,16 +352,34 @@ class M3PropModel:
                 self._cal = ProbabilityCalibrator(method="platt").fit(raw_cal, y_cal)
                 return self
 
-        self._mode = "delegate"
-        if self.prop_id in M3_FEATURE_SUBSETS:
-            wanted = M3_FEATURE_SUBSETS[self.prop_id]
-            avail = [c for c in wanted if c in x_train.columns]
-            if avail:
-                self._cols = avail
-                self._delegate._cols = avail
-                self._delegate.fit(x_train, y_train, x_cal, y_cal)
-                return self
-        self._delegate.fit(x_train, y_train, x_cal, y_cal)
+        # Fixed 50/50 calibrated LR + shallow LGBM (no cal_idx grid-search double-dipping)
+        self._mode = "fixed_ensemble"
+        wanted = M3_FEATURE_SUBSETS.get(self.prop_id, PROP_FEATURE_SUBSETS[self.prop_id])
+        x_tr = self._select_cols(x_train, wanted)
+        x_c = self._select_cols(x_cal, wanted)
+        self._lr = _make_lr(alpha=20.0)
+        self._lgbm = LGBMClassifier(
+            max_depth=2,
+            num_leaves=4,
+            min_child_samples=80,
+            learning_rate=0.03,
+            n_estimators=150,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.8,
+            reg_lambda=10.0,
+            random_state=self.random_state,
+            n_jobs=4,
+            verbose=-1,
+        )
+        self._lr.fit(x_tr, y_train)
+        self._lgbm.fit(x_tr, y_train)
+        self._cal = ProbabilityCalibrator(method="platt").fit(
+            self._lr.predict_proba(x_c)[:, 1], y_cal
+        )
+        self._cal_b = ProbabilityCalibrator(method="platt").fit(
+            self._lgbm.predict_proba(x_c)[:, 1], y_cal
+        )
         return self
 
     def _raw_joint_q1(self, x_sel: pd.DataFrame) -> np.ndarray:
@@ -349,10 +392,17 @@ class M3PropModel:
         if self._mode == "lr_only" and self._lr is not None and self._cal is not None:
             raw = self._lr.predict_proba(x[self._cols])[:, 1]
             return self._cal.transform(raw)
-        if self._mode == "margin_cdf" and self._reg_a is not None and self._cal is not None:
+        if (
+            self._mode == "margin_blend"
+            and self._reg_a is not None
+            and self._lr is not None
+            and self._cal is not None
+            and self._cal_b is not None
+        ):
             z = (self._thresh - self._reg_a.predict(x[self._cols])) / self._sigma_a
-            raw = 1.0 - norm.cdf(z)
-            return self._cal.transform(raw)
+            p_cdf = self._cal.transform(1.0 - norm.cdf(z))
+            p_lr = self._cal_b.transform(self._lr.predict_proba(x[self._cols])[:, 1])
+            return np.clip(0.65 * p_cdf + 0.35 * p_lr, 0.01, 0.99)
         if (
             self._mode == "joint_q1_cdf"
             and self._reg_a is not None
@@ -361,6 +411,16 @@ class M3PropModel:
         ):
             raw = self._raw_joint_q1(x[self._cols])
             return self._cal.transform(raw)
+        if (
+            self._mode == "fixed_ensemble"
+            and self._lr is not None
+            and self._lgbm is not None
+            and self._cal is not None
+            and self._cal_b is not None
+        ):
+            p_lr = self._cal.transform(self._lr.predict_proba(x[self._cols])[:, 1])
+            p_lgb = self._cal_b.transform(self._lgbm.predict_proba(x[self._cols])[:, 1])
+            return np.clip(0.5 * p_lr + 0.5 * p_lgb, 0.01, 0.99)
         return self._delegate.predict_proba(x)
 
     def predict_ints(self, x: pd.DataFrame) -> np.ndarray:
