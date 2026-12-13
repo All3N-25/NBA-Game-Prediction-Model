@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -26,6 +26,36 @@ class UpcomingMatch:
     away_team: str
     closing_time: datetime
     espn_game_id: int | None = None
+
+
+def filter_matches_within_hours(
+    upcoming_matches: list[UpcomingMatch],
+    within_hours: float | None,
+    *,
+    now: datetime | None = None,
+) -> list[UpcomingMatch]:
+    """Filter upcoming matches to those closing within the next N hours."""
+    if within_hours is None:
+        return list(upcoming_matches)
+    if within_hours <= 0.0:
+        raise ValueError("within_hours must be > 0")
+    ref_now = now if now is not None else datetime.now(UTC)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=UTC)
+    else:
+        ref_now = ref_now.astimezone(UTC)
+    cutoff = ref_now + timedelta(hours=within_hours)
+
+    filtered: list[UpcomingMatch] = []
+    for m in upcoming_matches:
+        close_dt = m.closing_time
+        if close_dt.tzinfo is None:
+            close_dt = close_dt.replace(tzinfo=UTC)
+        else:
+            close_dt = close_dt.astimezone(UTC)
+        if close_dt <= cutoff:
+            filtered.append(m)
+    return filtered
 
 
 def build_team_name_lookup(schedule_df: pd.DataFrame) -> dict[str, tuple[int, str]]:

@@ -17,7 +17,11 @@ from nba_forecast.data.espn_live import EspnLiveContextProvider
 from nba_forecast.data.fetch import DEFAULT_SEASONS, fetch_all
 from nba_forecast.eval import AUX_GAME_COLUMNS, run_walk_forward_backtest
 from nba_forecast.features import build_pregame_features
-from nba_forecast.inference import UpcomingMatch, build_upcoming_features
+from nba_forecast.inference import (
+    UpcomingMatch,
+    build_upcoming_features,
+    filter_matches_within_hours,
+)
 from nba_forecast.labels import load_raw_and_build_labels
 from nba_forecast.models.m3_models import M3PropModel
 from nba_forecast.models.m4_models import M4PropModel
@@ -215,6 +219,7 @@ def cmd_submit(
     raw_dir: Path = Path("data/raw"),
     *,
     model_choice: str = "m4",
+    within_hours: float | None = None,
 ) -> int:
     """Discover open SportsPredict matches, build upcoming features, and reconcile."""
     dry_run = mode != "live"
@@ -265,8 +270,18 @@ def cmd_submit(
             upcoming_matches.append(um)
             match_by_id[m.id] = um
 
+        if within_hours is not None:
+            upcoming_matches = filter_matches_within_hours(upcoming_matches, within_hours)
+            match_by_id = {um.match_id: um for um in upcoming_matches}
+
         if not upcoming_matches:
-            print("No open matches found in SportsPredict lobby.")
+            if within_hours is not None:
+                print(
+                    f"No open matches found in SportsPredict lobby closing within "
+                    f"{within_hours:g}h."
+                )
+            else:
+                print("No open matches found in SportsPredict lobby.")
             return 0
 
         tb_frames = [
@@ -358,6 +373,12 @@ def main(argv: list[str] | None = None) -> int:
     submit_p = sub.add_parser("submit")
     submit_p.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
     submit_p.add_argument("--model", choices=["m4", "m3", "m2"], default="m4")
+    submit_p.add_argument(
+        "--within-hours",
+        type=float,
+        default=None,
+        help="Only include open matches closing within the next N hours.",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "fetch":
@@ -372,7 +393,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "dry-run-submit":
         return cmd_dry_run_submit(model_choice=args.model)
     if args.command == "submit":
-        return cmd_submit(args.mode, model_choice=args.model)
+        if args.within_hours is not None and args.within_hours <= 0.0:
+            parser.error("--within-hours must be > 0")
+        return cmd_submit(args.mode, model_choice=args.model, within_hours=args.within_hours)
     return 1
 
 

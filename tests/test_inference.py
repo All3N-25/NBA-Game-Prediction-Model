@@ -7,9 +7,14 @@ from datetime import UTC, datetime
 import httpx
 import numpy as np
 import pandas as pd
+import pytest
 
 from nba_forecast.data.espn_live import EspnLiveContextProvider
-from nba_forecast.inference import UpcomingMatch, build_upcoming_features
+from nba_forecast.inference import (
+    UpcomingMatch,
+    build_upcoming_features,
+    filter_matches_within_hours,
+)
 from nba_forecast.labels import build_games_and_labels
 
 
@@ -203,3 +208,28 @@ def test_upcoming_features_resolve_clippers_alias_and_apply_espn_injuries() -> N
         float(with_inj.iloc[0]["pb_prob_any_30_pts"]),
         float(no_inj.iloc[0]["pb_prob_any_30_pts"]),
     )
+
+
+def test_filter_matches_within_hours() -> None:
+    now = datetime(2026, 12, 13, 8, 0, tzinfo=UTC)
+    m_soon = UpcomingMatch(
+        match_id="m1",
+        name="A vs B",
+        home_team="A",
+        away_team="B",
+        closing_time=datetime(2026, 12, 14, 1, 0, tzinfo=UTC),
+    )
+    m_later = UpcomingMatch(
+        match_id="m2",
+        name="C vs D",
+        home_team="C",
+        away_team="D",
+        closing_time=datetime(2026, 12, 14, 20, 0, tzinfo=UTC),
+    )
+    matches = [m_soon, m_later]
+
+    assert filter_matches_within_hours(matches, None, now=now) == matches
+    assert filter_matches_within_hours(matches, 24.0, now=now) == [m_soon]
+    assert filter_matches_within_hours(matches, 48.0, now=now) == matches
+    with pytest.raises(ValueError, match="within_hours"):
+        filter_matches_within_hours(matches, 0.0, now=now)
