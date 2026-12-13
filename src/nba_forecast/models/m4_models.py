@@ -26,6 +26,43 @@ M4_FEATURE_SUBSETS[PropId.HOME_MORE_PERSONAL_FOULS] = M3_FEATURE_SUBSETS[
     "ref_crew_foul_diff_delta",
     "ref_crew_vol_x_diff_foul_ewm25",
 )
+M4_FEATURE_SUBSETS[PropId.TWO_PLUS_DOUBLE_DOUBLES] = M3_FEATURE_SUBSETS[
+    PropId.TWO_PLUS_DOUBLE_DOUBLES
+] + (
+    "sum_missing_star_pts",
+    "sum_avail_pts_ratio",
+)
+M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = M3_FEATURE_SUBSETS[
+    PropId.ANY_PLAYER_30_PLUS_PTS
+] + (
+    "dnp_pb_any_30_pts",
+    "dnp_team_max_p30_home",
+    "dnp_team_max_p30_away",
+)
+M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = (
+    "dnp_pb_any_5_3pm",
+    "dnp_team_max_p5_3pm_home",
+    "dnp_team_max_p5_3pm_away",
+    "dnp_top2_3pm_lambda_sum",
+    "sum_missing_star_pts",
+    "sum_avail_pts_ratio",
+) + tuple(
+    c for c in M3_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] if not c.startswith("cont_")
+)
+M4_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS] = (
+    "dnp_pb_expected_losing_25",
+    "dnp_pb_home_25",
+    "dnp_pb_away_25",
+    "dnp_top1_pts_sum",
+    "dnp_top1_pts_max",
+    "sum_missing_star_pts",
+    "min_top1_avail_prob",
+    "sum_avail_pts_ratio",
+) + tuple(
+    c
+    for c in M3_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS]
+    if not c.startswith("cont_")
+)
 
 
 class M4PropModel(M3PropModel):
