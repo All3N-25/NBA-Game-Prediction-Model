@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Mapping
+from math import exp
 
 import numpy as np
 import pandas as pd
+from scipy.stats import norm
 
 
 def _poisson_binomial_at_least_two(probs: list[float]) -> float:
@@ -66,6 +68,10 @@ def build_player_pregame_features(
     # Ensure athlete_id exists (synthetic tests may omit it)
     if "athlete_id" not in pb.columns:
         pb["athlete_id"] = np.arange(len(pb), dtype=np.int64)
+    if "starter" in pb.columns:
+        pb["is_starter"] = (pb["starter"] == True).astype(np.float64)  # noqa: E712
+    else:
+        pb["is_starter"] = (pb["minutes"] >= 24.0).astype(np.float64)
 
     # Align chronological order from ordered_games
     g_order = ordered_games[["game_id", "game_date_time"]].drop_duplicates("game_id")
@@ -100,7 +106,7 @@ def build_player_pregame_features(
 
     # Build chronological player state & team recent-3-game roster state in one fast pass
     # Index pb rows by (game_id, team_id) for post-game state updates ONLY
-    PlayerTuple = tuple[int, float, float, float, float, float, float, float]
+    PlayerTuple = tuple[int, float, float, float, float, float, float, float, float, float, float]
     game_team_players: dict[tuple[int, int], list[PlayerTuple]] = {}
     for row in pb[
         [
@@ -114,6 +120,10 @@ def build_player_pregame_features(
             "points",
             "fg3a",
             "minutes",
+            "rebounds",
+            "assists",
+            "three_point_field_goals_made",
+            "is_starter",
         ]
     ].itertuples(index=False):
         key = (int(row.game_id), int(row.team_id))
@@ -127,13 +137,69 @@ def build_player_pregame_features(
                 float(row.points),
                 float(row.fg3a),
                 float(row.minutes),
+                float(row.rebounds),
+                float(row.assists),
+                float(row.three_point_field_goals_made),
+                float(row.is_starter),
             )
         )
 
-    # Per-player rolling window (last 15 games)
+    # Per-player rolling window (last 15 games) for M2 features
     player_hist: dict[int, deque[tuple[float, float, float, float, float, float, float]]] = {}
+    # Per-player continuous EWMA state for M3 features:
+    # [n, min_m, pts_m, pts_v, reb_m, reb_v, ast_m, ast_v, s3m, s3a, m3a, starter_m]
+    cont_state: dict[int, list[float]] = {}
     # Per-team last 3 games' active athlete_ids
     team_recent_rosters: dict[int, deque[list[int]]] = {}
+    ewm_alpha = 0.08
+
+    def _cont_rates(aid: int) -> tuple[float, ...]:
+        st = cont_state.get(aid)
+        if st is None:
+            return (18.0, 9.0, 25.0, 3.5, 6.0, 2.0, 4.0, 0.35, 2.5, 0.4)
+        ng, mm, pm, pv, rm, rv, am, av, s3m, s3a, m3a, stm = st
+        w = ng / (ng + 6.0)
+        pts_m = w * pm + (1.0 - w) * 9.0
+        pts_sd = float(np.sqrt(max(12.0, w * pv + (1.0 - w) * 30.0)))
+        reb_m = w * rm + (1.0 - w) * 3.5
+        reb_sd = float(np.sqrt(max(3.0, w * rv + (1.0 - w) * 6.0)))
+        ast_m = w * am + (1.0 - w) * 2.0
+        ast_sd = float(np.sqrt(max(2.0, w * av + (1.0 - w) * 4.0)))
+        p3 = (s3m + 35.0 * 0.36) / (s3a + 35.0)
+        a3 = w * m3a + (1.0 - w) * 2.5
+        return (
+            w * mm + (1.0 - w) * 18.0,
+            pts_m,
+            pts_sd,
+            reb_m,
+            reb_sd,
+            ast_m,
+            ast_sd,
+            p3,
+            a3,
+            w * stm + (1.0 - w) * 0.4,
+        )
+
+    def _cont_rotation(
+        tid: int, out_ids: frozenset[int]
+    ) -> list[tuple[float, tuple[float, ...]]]:
+        recent = team_recent_rosters.get(tid)
+        if not recent:
+            return []
+        rec_w: dict[int, float] = {}
+        n_rec = len(recent)
+        for pos, roster in enumerate(recent):
+            # Most recent game gets weight 1.0, 1 game ago 0.75, 2 games ago 0.5
+            wt = 1.0 - 0.25 * (n_rec - 1 - pos)
+            for pid in roster:
+                if pid not in out_ids:
+                    rec_w[pid] = max(rec_w.get(pid, 0.0), wt)
+        arr: list[tuple[float, float, tuple[float, ...]]] = []
+        for pid, wt in rec_w.items():
+            info = _cont_rates(pid)
+            arr.append((info[0] * wt, wt, info))
+        arr.sort(key=lambda item: item[0], reverse=True)
+        return [(item[1], item[2]) for item in arr[:10]]
 
     def _player_rates(aid: int) -> tuple[float, float, float, float, float, float, float]:
         hist = player_hist.get(aid)
@@ -196,6 +262,23 @@ def build_player_pregame_features(
         "team_max_p5_3pm_home": np.zeros(n_games, dtype=np.float64),
         "team_max_p5_3pm_away": np.zeros(n_games, dtype=np.float64),
         "sum_p_dd_total": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_any_30_pts": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_any_5_3pm": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_2plus_dd": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_home_25": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_away_25": np.zeros(n_games, dtype=np.float64),
+        "cont_pb_expected_losing_25": np.zeros(n_games, dtype=np.float64),
+        "cont_proj_home_bench_pts": np.zeros(n_games, dtype=np.float64),
+        "cont_proj_away_bench_pts": np.zeros(n_games, dtype=np.float64),
+        "cont_proj_bench_diff": np.zeros(n_games, dtype=np.float64),
+        "cont_sum_p_dd": np.zeros(n_games, dtype=np.float64),
+        "cont_top1_pts_sum": np.zeros(n_games, dtype=np.float64),
+        "cont_top1_pts_max": np.zeros(n_games, dtype=np.float64),
+        "cont_top2_3pm_lambda_sum": np.zeros(n_games, dtype=np.float64),
+        "cont_team_max_p30_home": np.zeros(n_games, dtype=np.float64),
+        "cont_team_max_p30_away": np.zeros(n_games, dtype=np.float64),
+        "cont_team_max_p5_3pm_home": np.zeros(n_games, dtype=np.float64),
+        "cont_team_max_p5_3pm_away": np.zeros(n_games, dtype=np.float64),
     }
 
     inj_map = injured_out_by_game or {}
@@ -243,6 +326,72 @@ def build_player_pregame_features(
         out_cols["team_max_p5_3pm_away"][idx] = max((r[3] for r in a_rot), default=0.04)
         out_cols["sum_p_dd_total"][idx] = sum(pdd_list)
 
+        # Continuous EWMA player distribution features
+        ch_rot = _cont_rotation(hid, out_ids)
+        ca_rot = _cont_rotation(aid, out_ids)
+        c_both = ch_rot + ca_rot
+
+        def _c_p30(rot: list[tuple[float, tuple[float, ...]]]) -> list[float]:
+            return [
+                float(max(0.0, min(0.99, (1.0 - norm.cdf((29.5 - info[1]) / info[2])) * wt)))
+                for wt, info in rot
+            ]
+
+        def _c_p25(rot: list[tuple[float, tuple[float, ...]]]) -> list[float]:
+            return [
+                float(max(0.0, min(0.99, (1.0 - norm.cdf((24.5 - info[1]) / info[2])) * wt)))
+                for wt, info in rot
+            ]
+
+        def _c_p5(rot: list[tuple[float, tuple[float, ...]]]) -> list[float]:
+            res: list[float] = []
+            for wt, info in rot:
+                lam = max(0.01, info[7] * info[8])
+                cdf4 = exp(-lam) * (1.0 + lam + lam**2 / 2.0 + lam**3 / 6.0 + lam**4 / 24.0)
+                res.append(float(max(0.0, min(0.99, (1.0 - cdf4) * wt))))
+            return res
+
+        def _c_pdd(rot: list[tuple[float, tuple[float, ...]]]) -> list[float]:
+            res: list[float] = []
+            for wt, info in rot:
+                pp = float(1.0 - norm.cdf((9.5 - info[1]) / info[2]))
+                pr = float(1.0 - norm.cdf((9.5 - info[3]) / info[4]))
+                pa = float(1.0 - norm.cdf((9.5 - info[5]) / info[6]))
+                pdd = pp * pr + pp * pa + pr * pa - 2.0 * pp * pr * pa
+                res.append(float(max(0.0, min(0.99, pdd * wt))))
+            return res
+
+        cp30_h = _c_p30(ch_rot)
+        cp30_a = _c_p30(ca_rot)
+        cp5_h = _c_p5(ch_rot)
+        cp5_a = _c_p5(ca_rot)
+        cpdd_all = _c_pdd(c_both)
+        cp25_h = _prob_any(_c_p25(ch_rot))
+        cp25_a = _prob_any(_c_p25(ca_rot))
+        ch_bench = sum(info[1] * (1.0 - info[9]) * wt for wt, info in ch_rot)
+        ca_bench = sum(info[1] * (1.0 - info[9]) * wt for wt, info in ca_rot)
+        ch_top1 = max((info[1] for _, info in ch_rot), default=18.0)
+        ca_top1 = max((info[1] for _, info in ca_rot), default=18.0)
+        top_lam = sorted((info[7] * info[8] * wt for wt, info in c_both), reverse=True)[:2]
+
+        out_cols["cont_pb_any_30_pts"][idx] = _prob_any(cp30_h + cp30_a)
+        out_cols["cont_pb_any_5_3pm"][idx] = _prob_any(cp5_h + cp5_a)
+        out_cols["cont_pb_2plus_dd"][idx] = _poisson_binomial_at_least_two(cpdd_all)
+        out_cols["cont_pb_home_25"][idx] = cp25_h
+        out_cols["cont_pb_away_25"][idx] = cp25_a
+        out_cols["cont_pb_expected_losing_25"][idx] = p_home * cp25_a + (1.0 - p_home) * cp25_h
+        out_cols["cont_proj_home_bench_pts"][idx] = ch_bench
+        out_cols["cont_proj_away_bench_pts"][idx] = ca_bench
+        out_cols["cont_proj_bench_diff"][idx] = ch_bench - ca_bench
+        out_cols["cont_sum_p_dd"][idx] = sum(cpdd_all)
+        out_cols["cont_top1_pts_sum"][idx] = ch_top1 + ca_top1
+        out_cols["cont_top1_pts_max"][idx] = max(ch_top1, ca_top1)
+        out_cols["cont_top2_3pm_lambda_sum"][idx] = sum(top_lam)
+        out_cols["cont_team_max_p30_home"][idx] = max(cp30_h, default=0.05)
+        out_cols["cont_team_max_p30_away"][idx] = max(cp30_a, default=0.05)
+        out_cols["cont_team_max_p5_3pm_home"][idx] = max(cp5_h, default=0.04)
+        out_cols["cont_team_max_p5_3pm_away"][idx] = max(cp5_a, default=0.04)
+
         # Update player & team state ONLY AFTER recording pre-game features
         for tid in (hid, aid):
             players = game_team_players.get((gid, tid))
@@ -256,7 +405,42 @@ def build_player_pregame_features(
                 if dq is None:
                     dq = deque(maxlen=15)
                     player_hist[pid] = dq
-                dq.append(p_tuple[1:])
+                dq.append(p_tuple[1:8])
+
+                _, _, _, _, _, pts, fg3a, mins, reb, ast, fg3m, st_flag = p_tuple
+                old = cont_state.get(pid)
+                if old is None:
+                    cont_state[pid] = [
+                        1.0,
+                        mins,
+                        pts,
+                        30.0,
+                        reb,
+                        6.0,
+                        ast,
+                        4.0,
+                        fg3m,
+                        fg3a,
+                        fg3a,
+                        st_flag,
+                    ]
+                else:
+                    ng, mm, pm, pv, rm, rv, am, av, s3m, s3a, m3a, stm = old
+                    a = max(ewm_alpha, 1.0 / (ng + 1.0))
+                    cont_state[pid] = [
+                        ng + 1.0,
+                        (1.0 - a) * mm + a * mins,
+                        (1.0 - a) * pm + a * pts,
+                        (1.0 - a) * pv + a * (pts - pm) ** 2,
+                        (1.0 - a) * rm + a * reb,
+                        (1.0 - a) * rv + a * (reb - rm) ** 2,
+                        (1.0 - a) * am + a * ast,
+                        (1.0 - a) * av + a * (ast - am) ** 2,
+                        s3m * 0.97 + fg3m,
+                        s3a * 0.97 + fg3a,
+                        (1.0 - a) * m3a + a * fg3a,
+                        (1.0 - a) * stm + a * st_flag,
+                    ]
             t_dq = team_recent_rosters.get(tid)
             if t_dq is None:
                 t_dq = deque(maxlen=3)

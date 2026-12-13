@@ -80,9 +80,10 @@ M3_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = {
         "away_fg3a_rate_ewm25",
     ),
     PropId.HOME_BENCH_OUTSCORES_AWAY: (
+        "cont_proj_bench_diff",
+        "cont_proj_home_bench_pts",
+        "cont_proj_away_bench_pts",
         "proj_bench_pts_diff",
-        "proj_home_bench_pts",
-        "proj_away_bench_pts",
         "diff_bench_ewm25",
         "home_bench_for_ewm25",
         "away_bench_for_ewm25",
@@ -96,6 +97,65 @@ M3_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = {
         "home_is_b2b",
         "away_is_b2b",
         "diff_rest_days",
+    ),
+    PropId.TWO_PLUS_DOUBLE_DOUBLES: (
+        "cont_pb_2plus_dd",
+        "cont_sum_p_dd",
+        "pb_prob_2plus_dd",
+        "sum_p_dd_total",
+        "sum_team_dd_count_r15",
+        "home_total_rebounds_ewm25",
+        "away_total_rebounds_ewm25",
+        "home_opp_total_rebounds_ewm25",
+        "away_opp_total_rebounds_ewm25",
+        "sum_pace_ewm25",
+        "market_abs_spread",
+        "home_team_dd_count_exp",
+        "away_team_dd_count_exp",
+    ),
+    PropId.ANY_PLAYER_30_PLUS_PTS: (
+        "cont_pb_any_30_pts",
+        "cont_team_max_p30_home",
+        "cont_team_max_p30_away",
+        "cont_top1_pts_max",
+        "cont_top1_pts_sum",
+        "pb_prob_any_30_pts",
+        "sum_team_has_30_r15",
+        "sum_pace_ewm25",
+        "sum_off_rtg_ewm25",
+        "sum_def_rtg_ewm25",
+        "market_abs_spread",
+        "home_is_b2b",
+        "away_is_b2b",
+    ),
+    PropId.ANY_PLAYER_5_PLUS_3PM: (
+        "cont_pb_any_5_3pm",
+        "cont_team_max_p5_3pm_home",
+        "cont_team_max_p5_3pm_away",
+        "cont_top2_3pm_lambda_sum",
+        "pb_prob_any_5_3pm",
+        "top2_3pa_sum",
+        "sum_fg3a_r15",
+        "sum_fg3m_r15",
+        "home_opp_fg3a_ewm25",
+        "away_opp_fg3a_ewm25",
+        "sum_pace_ewm25",
+        "market_abs_spread",
+    ),
+    PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS: (
+        "cont_pb_expected_losing_25",
+        "cont_pb_home_25",
+        "cont_pb_away_25",
+        "cont_top1_pts_sum",
+        "cont_top1_pts_max",
+        "pb_expected_losing_25",
+        "market_home_win_prob",
+        "market_abs_spread",
+        "market_home_spread",
+        "sum_team_has_25_r15",
+        "sum_pace_ewm25",
+        "sum_off_rtg_ewm25",
+        "sum_def_rtg_ewm25",
     ),
     PropId.BOTH_SCORE_25_Q1: (
         "q1_analytical_both_25",
@@ -268,6 +328,14 @@ class M3PropModel:
                 return self
 
         self._mode = "delegate"
+        if self.prop_id in M3_FEATURE_SUBSETS:
+            wanted = M3_FEATURE_SUBSETS[self.prop_id]
+            avail = [c for c in wanted if c in x_train.columns]
+            if avail:
+                self._cols = avail
+                self._delegate._cols = avail
+                self._delegate.fit(x_train, y_train, x_cal, y_cal)
+                return self
         self._delegate.fit(x_train, y_train, x_cal, y_cal)
         return self
 
