@@ -304,6 +304,19 @@ class M3PropModel:
                         if int(mask_c.sum()) >= 30:
                             c_resid = y_cont_c[mask_c] - reg_tr.predict(x_c.iloc[mask_c])
                             self._sigma_a = max(1e-3, float(np.std(c_resid)))
+                            if self.prop_id == PropId.HOME_MORE_PERSONAL_FOULS:
+                                p_tr_cdf = 1.0 - norm.cdf(
+                                    (self._thresh - reg_tr.predict(x_c)) / self._sigma_a
+                                )
+                                lr_tr = _make_lr(alpha=40.0).fit(x_tr, y_train)
+                                p_tr_blend = np.clip(
+                                    0.65 * p_tr_cdf + 0.35 * lr_tr.predict_proba(x_c)[:, 1],
+                                    0.01,
+                                    0.99,
+                                )
+                                self._cal = ProbabilityCalibrator(method="platt").fit(
+                                    p_tr_blend, y_cal
+                                )
                             aux_full = pd.concat([aux_train, aux_cal], ignore_index=True)
                             y_cont_f = (aux_full[col_a] - aux_full[col_b]).to_numpy(
                                 dtype=np.float64
@@ -433,7 +446,8 @@ class M3PropModel:
             z = (self._thresh - self._reg_a.predict(x[self._cols])) / self._sigma_a
             p_cdf = 1.0 - norm.cdf(z)
             p_lr = self._lr.predict_proba(x[self._cols])[:, 1]
-            return np.clip(0.65 * p_cdf + 0.35 * p_lr, 0.01, 0.99)
+            raw = np.clip(0.65 * p_cdf + 0.35 * p_lr, 0.01, 0.99)
+            return self._cal.transform(raw) if self._cal is not None else raw
         if (
             self._mode == "joint_q1_cdf"
             and self._reg_a is not None
