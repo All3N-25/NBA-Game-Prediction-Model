@@ -15,7 +15,55 @@ from nba_forecast.models.baselines import (
     ClimatologyModel,
     PropModel,
 )
+from nba_forecast.models.m3_models import M3PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
+
+AUX_GAME_COLUMNS: tuple[str, ...] = (
+    "home_turnovers",
+    "away_turnovers",
+    "home_fouls",
+    "away_fouls",
+    "home_bench_pts",
+    "away_bench_pts",
+    "home_q1_pts",
+    "away_q1_pts",
+    "q3_abs_margin",
+    "home_score",
+    "away_score",
+)
+
+
+class RecentClimatologyModel:
+    """Strictly causal recent-window base rate using only the calibration slice."""
+
+    name = "recent_400_clim"
+
+    def __init__(self, prior_alpha: float = 2.0, prior_beta: float = 2.0) -> None:
+        self.prior_alpha = prior_alpha
+        self.prior_beta = prior_beta
+        self._rate = 0.5
+
+    def fit(
+        self,
+        x_train: pd.DataFrame,
+        y_train: np.ndarray,
+        x_cal: pd.DataFrame,
+        y_cal: np.ndarray,
+    ) -> RecentClimatologyModel:
+        del x_train, y_train, x_cal
+        self._rate = float(
+            (y_cal.sum() + self.prior_alpha)
+            / (len(y_cal) + self.prior_alpha + self.prior_beta)
+        )
+        return self
+
+    def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
+        return np.full(len(x), self._rate, dtype=np.float64)
+
+    def predict_ints(self, x: pd.DataFrame) -> np.ndarray:
+        from nba_forecast.contracts import to_probability_int
+
+        return np.full(len(x), to_probability_int(self._rate), dtype=np.int64)
 
 
 @dataclass(frozen=True)
@@ -128,8 +176,10 @@ def run_walk_forward_backtest(
     if model_factories is None:
         model_factories = {
             "climatology": ClimatologyModel,
+            "recent_400_clim": RecentClimatologyModel,
             "calibrated_lgbm": CalibratedLGBMModel,
             "m2_prop_ensemble": PropSpecificEnsembleModel,
+            "m3_prop_model": M3PropModel,
         }
 
     df = games_df.merge(features_df, on="game_id", how="inner").sort_values(
@@ -140,12 +190,18 @@ def run_walk_forward_backtest(
         raise ValueError("No valid chronological folds generated")
 
     x_all = df[feature_names]
+    aux_cols = [c for c in AUX_GAME_COLUMNS if c in df.columns]
+    aux_all = df[aux_cols] if aux_cols else None
 
     # Accumulate out-of-sample predictions per (model, prop)
     results_summary: dict[str, dict] = {}
     clim_brier_by_prop: dict[str, float] = {}
+    rec400_brier_by_prop: dict[str, float] = {}
 
-    model_order = ["climatology"] + [k for k in model_factories if k != "climatology"]
+    priority = ["climatology", "recent_400_clim"]
+    model_order = [k for k in priority if k in model_factories] + [
+        k for k in model_factories if k not in priority
+    ]
     for model_name in model_order:
         factory = model_factories[model_name]
         per_prop: dict[str, dict] = {}
@@ -161,12 +217,22 @@ def run_walk_forward_backtest(
 
             for fold in folds:
                 model = _instantiate_model(factory, prop)
-                model.fit(
-                    x_all.iloc[fold.train_idx],
-                    y_all[fold.train_idx],
-                    x_all.iloc[fold.cal_idx],
-                    y_all[fold.cal_idx],
-                )
+                if aux_all is not None and hasattr(model, "fit_with_aux"):
+                    model.fit_with_aux(
+                        x_all.iloc[fold.train_idx],
+                        y_all[fold.train_idx],
+                        x_all.iloc[fold.cal_idx],
+                        y_all[fold.cal_idx],
+                        aux_train=aux_all.iloc[fold.train_idx],
+                        aux_cal=aux_all.iloc[fold.cal_idx],
+                    )
+                else:
+                    model.fit(
+                        x_all.iloc[fold.train_idx],
+                        y_all[fold.train_idx],
+                        x_all.iloc[fold.cal_idx],
+                        y_all[fold.cal_idx],
+                    )
                 p_raw = model.predict_proba(x_all.iloc[fold.test_idx])
                 p_int = model.predict_ints(x_all.iloc[fold.test_idx])
 
@@ -190,7 +256,12 @@ def run_walk_forward_backtest(
 
             if model_name == "climatology":
                 clim_brier_by_prop[prop_col] = brier_int
-            skill_pts = (clim_brier_by_prop[prop_col] - brier_int) * 100.0
+            elif model_name == "recent_400_clim":
+                rec400_brier_by_prop[prop_col] = brier_int
+            clim_ref = clim_brier_by_prop.get(prop_col, brier_int)
+            rec_ref = rec400_brier_by_prop.get(prop_col, clim_ref)
+            skill_pts = (clim_ref - brier_int) * 100.0
+            skill_rec400 = (rec_ref - brier_int) * 100.0
 
             per_prop[prop_col] = {
                 "n_games": int(len(y_cat)),
@@ -200,6 +271,7 @@ def run_walk_forward_backtest(
                 "brier_raw": round(brier_raw, 6),
                 "ece_10": round(ece_10, 6),
                 "skill_pts_vs_clim": round(skill_pts, 4),
+                "skill_pts_vs_rec400": round(skill_rec400, 4),
             }
 
         mean_brier_int = float(np.mean([v["brier_int"] for v in per_prop.values()]))
