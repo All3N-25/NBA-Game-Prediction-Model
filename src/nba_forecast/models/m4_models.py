@@ -31,6 +31,9 @@ M4_FEATURE_SUBSETS[PropId.TWO_PLUS_DOUBLE_DOUBLES] = M3_FEATURE_SUBSETS[
 ] + (
     "sum_missing_star_pts",
     "sum_avail_pts_ratio",
+    "market_total",
+    "market_implied_home_pts",
+    "market_implied_away_pts",
 )
 M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = M3_FEATURE_SUBSETS[
     PropId.ANY_PLAYER_30_PLUS_PTS
@@ -38,6 +41,9 @@ M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = M3_FEATURE_SUBSETS[
     "dnp_pb_any_30_pts",
     "dnp_team_max_p30_home",
     "dnp_team_max_p30_away",
+    "market_total",
+    "market_implied_home_pts",
+    "market_implied_away_pts",
 )
 M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = (
     "dnp_pb_any_5_3pm",
@@ -46,6 +52,9 @@ M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = (
     "dnp_top2_3pm_lambda_sum",
     "sum_missing_star_pts",
     "sum_avail_pts_ratio",
+    "market_total",
+    "market_implied_home_pts",
+    "market_implied_away_pts",
 ) + tuple(
     c for c in M3_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] if not c.startswith("cont_")
 )
@@ -58,6 +67,9 @@ M4_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS] = (
     "sum_missing_star_pts",
     "min_top1_avail_prob",
     "sum_avail_pts_ratio",
+    "market_total",
+    "market_implied_home_pts",
+    "market_implied_away_pts",
 ) + tuple(
     c
     for c in M3_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS]
