@@ -9,12 +9,15 @@ from nba_forecast.cli import _train_prop_predictions
 from nba_forecast.contracts import ALL_PROPS, PropId
 from nba_forecast.eval import AUX_GAME_COLUMNS
 from nba_forecast.models.m3_models import M3_FEATURE_SUBSETS, M3PropModel
+from nba_forecast.models.m4_models import M4_FEATURE_SUBSETS, M4PropModel
 
 
 def _make_synthetic_dataset(n_rows: int = 160) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     rng = np.random.default_rng(123)
     cols: set[str] = {"market_home_spread", "market_abs_spread", "market_home_win_prob"}
     for prop_cols in M3_FEATURE_SUBSETS.values():
+        cols.update(prop_cols)
+    for prop_cols in M4_FEATURE_SUBSETS.values():
         cols.update(prop_cols)
     feat_names = sorted(cols)
 
@@ -71,13 +74,13 @@ def test_m3_prop_model_outputs_valid_1_to_99_ints_with_and_without_aux() -> None
         assert np.all((ints_plain >= 1) & (ints_plain <= 99))
 
 
-def test_train_prop_predictions_supports_m3_and_m2_fallback() -> None:
+def test_train_prop_predictions_supports_m4_m3_and_m2_fallback() -> None:
     x_df, aux_df, feat_names = _make_synthetic_dataset(500)
     prior_df = pd.concat([x_df.iloc[:480], aux_df.iloc[:480]], axis=1)
     slate_df = x_df.iloc[480:].copy()
     assert set(AUX_GAME_COLUMNS).issubset(set(prior_df.columns))
 
-    for choice in ("m3", "m2"):
+    for choice in ("m4", "m3", "m2"):
         preds = _train_prop_predictions(slate_df, prior_df, feat_names, model_choice=choice)
         assert set(preds.keys()) == {p.value for p in ALL_PROPS}
         for prop in ALL_PROPS:
@@ -85,6 +88,19 @@ def test_train_prop_predictions_supports_m3_and_m2_fallback() -> None:
             assert len(vals) == len(slate_df)
             assert all(isinstance(v, int) and 1 <= v <= 99 for v in vals)
         assert len(preds[PropId.HOME_WIN.value]) == 20
+
+    # Direct M4PropModel smoke check
+    y_q1 = aux_df[PropId.BOTH_SCORE_25_Q1.value].to_numpy(dtype=int)
+    m4_q1 = M4PropModel(PropId.BOTH_SCORE_25_Q1).fit_with_aux(
+        x_df.iloc[:100],
+        y_q1[:100],
+        x_df.iloc[100:140],
+        y_q1[100:140],
+        aux_train=aux_df.iloc[:100],
+        aux_cal=aux_df.iloc[100:140],
+    )
+    ints_q1 = m4_q1.predict_ints(x_df.iloc[140:160])
+    assert np.all((ints_q1 >= 1) & (ints_q1 <= 99))
 
 
 def test_m3_margin_and_q1_fallback_when_cal_finite_under_30() -> None:
