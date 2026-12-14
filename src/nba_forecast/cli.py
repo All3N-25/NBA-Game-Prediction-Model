@@ -12,13 +12,19 @@ from pathlib import Path
 import pandas as pd
 
 from nba_forecast.contracts import ALL_PROPS, ForecastItem, GameForecastPayload, PropId
+from nba_forecast.data.espn_context import load_espn_context_frame
 from nba_forecast.data.espn_live import EspnLiveContextProvider
 from nba_forecast.data.fetch import DEFAULT_SEASONS, fetch_all
 from nba_forecast.eval import AUX_GAME_COLUMNS, run_walk_forward_backtest
 from nba_forecast.features import build_pregame_features
-from nba_forecast.inference import UpcomingMatch, build_upcoming_features
+from nba_forecast.inference import (
+    UpcomingMatch,
+    build_upcoming_features,
+    filter_matches_within_hours,
+)
 from nba_forecast.labels import load_raw_and_build_labels
 from nba_forecast.models.m3_models import M3PropModel
+from nba_forecast.models.m4_models import M4PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
 from nba_forecast.sportspredict import (
     SportsPredictClient,
@@ -35,7 +41,8 @@ logger = logging.getLogger(__name__)
 
 PROCESSED_LABELS_PATH = Path("data/processed/games_and_labels.parquet")
 PROCESSED_FEATURES_PATH = Path("data/processed/pregame_features.parquet")
-BACKTEST_REPORT_PATH = Path("artifacts/milestone3_backtest.json")
+BACKTEST_REPORT_PATH = Path("artifacts/milestone4_backtest.json")
+M3_BACKTEST_REPORT_PATH = Path("artifacts/milestone3_backtest.json")
 M2_BACKTEST_REPORT_PATH = Path("artifacts/milestone2_backtest.json")
 M1_BACKTEST_REPORT_PATH = Path("artifacts/milestone1_backtest.json")
 DRY_RUN_OUTPUT_PATH = Path("artifacts/dry_run_submissions.json")
@@ -63,12 +70,14 @@ def cmd_build_dataset(
     team_box_df = pd.concat(tb_frames, ignore_index=True)
     player_box_df = pd.concat(pb_frames, ignore_index=True)
     pbp_spread_df = _load_pbp_spread_frame(raw_dir)
+    espn_context_df = load_espn_context_frame(raw_dir)
 
     features_df, feature_names = build_pregame_features(
         games_df,
         team_box_df,
         player_box_df,
         pbp_spread_df=pbp_spread_df,
+        espn_context_df=espn_context_df,
     )
     PROCESSED_FEATURES_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = PROCESSED_FEATURES_PATH.with_suffix(".parquet.tmp")
@@ -128,7 +137,7 @@ def _train_prop_predictions(
     prior_df: pd.DataFrame,
     feature_names: list[str],
     *,
-    model_choice: str = "m3",
+    model_choice: str = "m4",
 ) -> dict[str, list[int]]:
     cal_split = max(1, len(prior_df) - 400)
     train_df = prior_df.iloc[:cal_split]
@@ -146,7 +155,7 @@ def _train_prop_predictions(
                 cal_df[col].to_numpy(dtype=int),
             )
         else:
-            model = M3PropModel(prop)
+            model = M3PropModel(prop) if model_choice == "m3" else M4PropModel(prop)
             if aux_cols:
                 model.fit_with_aux(
                     train_df[feature_names],
@@ -167,7 +176,7 @@ def _train_prop_predictions(
     return preds_by_prop
 
 
-def cmd_dry_run_submit(model_choice: str = "m3") -> int:
+def cmd_dry_run_submit(model_choice: str = "m4") -> int:
     """Train on prior games, forecast latest slate, and run DryRunSubmissionClient twice."""
     games_df, features_df, feature_names = _load_processed()
     merged = (
@@ -209,7 +218,8 @@ def cmd_submit(
     mode: str,
     raw_dir: Path = Path("data/raw"),
     *,
-    model_choice: str = "m3",
+    model_choice: str = "m4",
+    within_hours: float | None = None,
 ) -> int:
     """Discover open SportsPredict matches, build upcoming features, and reconcile."""
     dry_run = mode != "live"
@@ -260,8 +270,18 @@ def cmd_submit(
             upcoming_matches.append(um)
             match_by_id[m.id] = um
 
+        if within_hours is not None:
+            upcoming_matches = filter_matches_within_hours(upcoming_matches, within_hours)
+            match_by_id = {um.match_id: um for um in upcoming_matches}
+
         if not upcoming_matches:
-            print("No open matches found in SportsPredict lobby.")
+            if within_hours is not None:
+                print(
+                    f"No open matches found in SportsPredict lobby closing within "
+                    f"{within_hours:g}h."
+                )
+            else:
+                print("No open matches found in SportsPredict lobby.")
             return 0
 
         tb_frames = [
@@ -273,6 +293,7 @@ def cmd_submit(
         team_box_df = pd.concat(tb_frames, ignore_index=True)
         player_box_df = pd.concat(pb_frames, ignore_index=True)
         pbp_spread_df = _load_pbp_spread_frame(raw_dir)
+        espn_context_df = load_espn_context_frame(raw_dir)
         sched_2027_df = pd.read_parquet(raw_dir / "schedule" / "2027.parquet")
 
         with EspnLiveContextProvider(timeout_seconds=6.0) as espn_provider:
@@ -284,6 +305,7 @@ def cmd_submit(
                 pbp_spread_df,
                 sched_2027_df,
                 espn_provider=espn_provider,
+                espn_context_df=espn_context_df,
             )
 
         if up_feats_df.empty:
@@ -347,10 +369,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("build-dataset")
     sub.add_parser("backtest")
     dry_p = sub.add_parser("dry-run-submit")
-    dry_p.add_argument("--model", choices=["m3", "m2"], default="m3")
+    dry_p.add_argument("--model", choices=["m4", "m3", "m2"], default="m4")
     submit_p = sub.add_parser("submit")
     submit_p.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
-    submit_p.add_argument("--model", choices=["m3", "m2"], default="m3")
+    submit_p.add_argument("--model", choices=["m4", "m3", "m2"], default="m4")
+    submit_p.add_argument(
+        "--within-hours",
+        type=float,
+        default=None,
+        help="Only include open matches closing within the next N hours.",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "fetch":
@@ -365,7 +393,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "dry-run-submit":
         return cmd_dry_run_submit(model_choice=args.model)
     if args.command == "submit":
-        return cmd_submit(args.mode, model_choice=args.model)
+        if args.within_hours is not None and args.within_hours <= 0.0:
+            parser.error("--within-hours must be > 0")
+        return cmd_submit(args.mode, model_choice=args.model, within_hours=args.within_hours)
     return 1
 
 

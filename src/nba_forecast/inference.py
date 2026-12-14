@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -26,6 +26,36 @@ class UpcomingMatch:
     away_team: str
     closing_time: datetime
     espn_game_id: int | None = None
+
+
+def filter_matches_within_hours(
+    upcoming_matches: list[UpcomingMatch],
+    within_hours: float | None,
+    *,
+    now: datetime | None = None,
+) -> list[UpcomingMatch]:
+    """Filter upcoming matches to those closing within the next N hours."""
+    if within_hours is None:
+        return list(upcoming_matches)
+    if within_hours <= 0.0:
+        raise ValueError("within_hours must be > 0")
+    ref_now = now if now is not None else datetime.now(UTC)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=UTC)
+    else:
+        ref_now = ref_now.astimezone(UTC)
+    cutoff = ref_now + timedelta(hours=within_hours)
+
+    filtered: list[UpcomingMatch] = []
+    for m in upcoming_matches:
+        close_dt = m.closing_time
+        if close_dt.tzinfo is None:
+            close_dt = close_dt.replace(tzinfo=UTC)
+        else:
+            close_dt = close_dt.astimezone(UTC)
+        if close_dt <= cutoff:
+            filtered.append(m)
+    return filtered
 
 
 def build_team_name_lookup(schedule_df: pd.DataFrame) -> dict[str, tuple[int, str]]:
@@ -80,6 +110,7 @@ def build_upcoming_features(
     schedule_2027_df: pd.DataFrame,
     *,
     espn_provider: EspnLiveContextProvider | None = None,
+    espn_context_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Build causal pre-game features for upcoming matches appended after historical games."""
     if not upcoming_matches:
@@ -92,6 +123,7 @@ def build_upcoming_features(
     stub_rows: list[dict] = []
     match_id_by_game_id: dict[int, str] = {}
     live_spreads: list[dict] = []
+    live_contexts: list[dict] = []
     injured_out_by_game: dict[int, frozenset[int]] = {}
     synth_id = -1
 
@@ -133,6 +165,16 @@ def build_upcoming_features(
                 if ctx.odds is not None and ctx.odds.spread_home is not None:
                     live_spreads.append(
                         {"game_id": gid, "home_team_spread": float(ctx.odds.spread_home)}
+                    )
+                live_ou = ctx.odds.total_points if ctx.odds is not None else None
+                live_offs = "|".join(ctx.officials) if ctx.officials else None
+                if live_ou is not None or live_offs is not None:
+                    live_contexts.append(
+                        {
+                            "game_id": gid,
+                            "over_under": live_ou,
+                            "officials": live_offs,
+                        }
                     )
                 if ctx.injured_out_athlete_ids:
                     injured_out_by_game[gid] = ctx.injured_out_athlete_ids
@@ -176,12 +218,22 @@ def build_upcoming_features(
         spread_df = spread_df[~spread_df["game_id"].isin(set(live_sp_df["game_id"]))]
         spread_df = pd.concat([spread_df, live_sp_df], ignore_index=True)
 
+    ctx_df = espn_context_df.copy() if espn_context_df is not None else None
+    if live_contexts:
+        live_ctx_df = pd.DataFrame(live_contexts)
+        if ctx_df is not None and not ctx_df.empty:
+            ctx_df = ctx_df[~ctx_df["game_id"].isin(set(live_ctx_df["game_id"]))]
+            ctx_df = pd.concat([ctx_df, live_ctx_df], ignore_index=True)
+        else:
+            ctx_df = live_ctx_df
+
     all_feats, _ = build_pregame_features(
         combined_games,
         team_box_df,
         player_box_df,
         pbp_spread_df=spread_df,
         injured_out_by_game=injured_out_by_game,
+        espn_context_df=ctx_df,
     )
     target_gids = set(match_id_by_game_id.keys())
     up_feats = all_feats[all_feats["game_id"].isin(target_gids)].copy()

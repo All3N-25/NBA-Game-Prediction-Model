@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
@@ -14,6 +16,8 @@ from sklearn.preprocessing import StandardScaler
 from nba_forecast.calibration import ProbabilityCalibrator
 from nba_forecast.contracts import PropId, to_probability_int
 from nba_forecast.models.prop_models import PROP_FEATURE_SUBSETS, PropSpecificEnsembleModel
+
+logger = logging.getLogger(__name__)
 
 _MARGIN_TARGETS: dict[PropId, tuple[str, str, float, float]] = {
     PropId.HOME_MORE_TURNOVERS: ("home_turnovers", "away_turnovers", 0.5, 500.0),
@@ -209,6 +213,19 @@ def _make_lr(alpha: float = 20.0) -> Pipeline:
     )
 
 
+def _resolve_home_spread_frame(x: pd.DataFrame) -> pd.DataFrame:
+    """Resolve missing market_home_spread values from Elo columns without mutating x."""
+    resolved = pd.to_numeric(x["market_home_spread"], errors="coerce").copy()
+    if resolved.isna().any() and "elo_diff" in x.columns:
+        elo_spread = (pd.to_numeric(x["elo_diff"], errors="coerce") + 65.0) / 28.0
+        resolved = resolved.fillna(elo_spread)
+    if resolved.isna().any() and "elo_home_prob" in x.columns:
+        p_elo = np.clip(pd.to_numeric(x["elo_home_prob"], errors="coerce"), 0.01, 0.99)
+        prob_spread = pd.Series(norm.ppf(p_elo) * 12.0, index=x.index)
+        resolved = resolved.fillna(prob_spread)
+    return pd.DataFrame({"market_home_spread": resolved}, index=x.index)
+
+
 class M3PropModel:
     """Milestone 3 per-prop probability model."""
 
@@ -229,6 +246,10 @@ class M3PropModel:
         self._cal: ProbabilityCalibrator | None = None
         self._cal_b: ProbabilityCalibrator | None = None
         self._cols: list[str] = []
+        self._use_home_spread_guard = False
+        self._feature_subsets: dict[PropId, tuple[str, ...]] = M3_FEATURE_SUBSETS
+        self._use_fouls_platt = True
+        self._q1_ridge_alpha = 500.0
 
     def _select_cols(self, x: pd.DataFrame, wanted: tuple[str, ...]) -> pd.DataFrame:
         if not self._cols:
@@ -258,21 +279,26 @@ class M3PropModel:
         y_full = np.concatenate([y_train, y_cal])
 
         if self.prop_id == PropId.HOME_WIN and "market_home_spread" in x_train.columns:
-            self._mode = "lr_only"
-            self._cols = ["market_home_spread"]
-            self._lr = Pipeline(
-                [
-                    ("imputer", SimpleImputer(strategy="median")),
-                    ("clf", LogisticRegression(alpha=1.0, max_iter=1000, solver="lbfgs")),
-                ]
-            )
-            self._lr.fit(x_full[self._cols], y_full)
-            self._cal = ProbabilityCalibrator(method="identity")
-            return self
+            spread_full = _resolve_home_spread_frame(x_full)
+            vals = spread_full["market_home_spread"].to_numpy(dtype=np.float64)
+            mask = np.isfinite(vals)
+            if int(mask.sum()) >= 50 and float(np.std(vals[mask])) > 1e-9:
+                self._mode = "lr_only"
+                self._use_home_spread_guard = True
+                self._cols = ["market_home_spread"]
+                self._lr = Pipeline(
+                    [
+                        ("imputer", SimpleImputer(strategy="median")),
+                        ("clf", LogisticRegression(alpha=1.0, max_iter=1000, solver="lbfgs")),
+                    ]
+                )
+                self._lr.fit(spread_full.iloc[mask], y_full[mask])
+                self._cal = ProbabilityCalibrator(method="identity")
+                return self
 
         if self.prop_id == PropId.BOTH_LEAD_Q4:
             self._mode = "lr_only"
-            wanted = M3_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
+            wanted = self._feature_subsets[PropId.BOTH_LEAD_Q4]
             x_f = self._select_cols(x_full, wanted)
             self._lr = _make_lr(alpha=50.0)
             self._lr.fit(x_f, y_full)
@@ -287,7 +313,7 @@ class M3PropModel:
                 if int(mask_tr.sum()) >= 50:
                     self._mode = "margin_native"
                     self._thresh = thresh
-                    wanted = M3_FEATURE_SUBSETS[self.prop_id]
+                    wanted = self._feature_subsets[self.prop_id]
                     x_tr = self._select_cols(x_train, wanted)
                     x_c = self._select_cols(x_cal, wanted)
 
@@ -304,7 +330,10 @@ class M3PropModel:
                         if int(mask_c.sum()) >= 30:
                             c_resid = y_cont_c[mask_c] - reg_tr.predict(x_c.iloc[mask_c])
                             self._sigma_a = max(1e-3, float(np.std(c_resid)))
-                            if self.prop_id == PropId.HOME_MORE_PERSONAL_FOULS:
+                            if (
+                                self.prop_id == PropId.HOME_MORE_PERSONAL_FOULS
+                                and self._use_fouls_platt
+                            ):
                                 p_tr_cdf = 1.0 - norm.cdf(
                                     (self._thresh - reg_tr.predict(x_c)) / self._sigma_a
                                 )
@@ -348,12 +377,16 @@ class M3PropModel:
             if int(mask_tr.sum()) >= 50:
                 self._mode = "joint_q1_cdf"
                 self._thresh = 24.5
-                wanted = M3_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1]
+                wanted = self._feature_subsets[PropId.BOTH_SCORE_25_Q1]
                 x_tr = self._select_cols(x_train, wanted)
                 x_c = self._select_cols(x_cal, wanted)
 
-                rh_tr = _make_ridge(alpha=500.0).fit(x_tr.iloc[mask_tr], yh_tr[mask_tr])
-                ra_tr = _make_ridge(alpha=500.0).fit(x_tr.iloc[mask_tr], ya_tr[mask_tr])
+                rh_tr = _make_ridge(alpha=self._q1_ridge_alpha).fit(
+                    x_tr.iloc[mask_tr], yh_tr[mask_tr]
+                )
+                ra_tr = _make_ridge(alpha=self._q1_ridge_alpha).fit(
+                    x_tr.iloc[mask_tr], ya_tr[mask_tr]
+                )
 
                 if (
                     aux_cal is not None
@@ -385,8 +418,12 @@ class M3PropModel:
                         ya_f = aux_full["away_q1_pts"].to_numpy(dtype=np.float64)
                         mask_f = np.isfinite(yh_f) & np.isfinite(ya_f)
                         x_f = self._select_cols(x_full, wanted)
-                        self._reg_a = _make_ridge(alpha=500.0).fit(x_f.iloc[mask_f], yh_f[mask_f])
-                        self._reg_b = _make_ridge(alpha=500.0).fit(x_f.iloc[mask_f], ya_f[mask_f])
+                        self._reg_a = _make_ridge(alpha=self._q1_ridge_alpha).fit(
+                            x_f.iloc[mask_f], yh_f[mask_f]
+                        )
+                        self._reg_b = _make_ridge(alpha=self._q1_ridge_alpha).fit(
+                            x_f.iloc[mask_f], ya_f[mask_f]
+                        )
                         return self
 
                 self._sigma_a = max(
@@ -404,7 +441,7 @@ class M3PropModel:
 
         # Fixed 50/50 calibrated LR + shallow LGBM (no cal_idx grid-search double-dipping)
         self._mode = "fixed_ensemble"
-        wanted = M3_FEATURE_SUBSETS.get(self.prop_id, PROP_FEATURE_SUBSETS[self.prop_id])
+        wanted = self._feature_subsets.get(self.prop_id, PROP_FEATURE_SUBSETS[self.prop_id])
         x_tr = self._select_cols(x_train, wanted)
         x_c = self._select_cols(x_cal, wanted)
         self._lr = _make_lr(alpha=20.0)
@@ -440,7 +477,15 @@ class M3PropModel:
 
     def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
         if self._mode == "lr_only" and self._lr is not None and self._cal is not None:
-            raw = self._lr.predict_proba(x[self._cols])[:, 1]
+            if self._use_home_spread_guard:
+                x_in = _resolve_home_spread_frame(x)
+                if x_in["market_home_spread"].isna().any():
+                    logger.warning(
+                        "NaN remains in market_home_spread after Elo fallback during HOME_WIN"
+                    )
+                raw = self._lr.predict_proba(x_in)[:, 1]
+            else:
+                raw = self._lr.predict_proba(x[self._cols])[:, 1]
             return self._cal.transform(raw)
         if self._mode == "margin_native" and self._reg_a is not None and self._lr is not None:
             z = (self._thresh - self._reg_a.predict(x[self._cols])) / self._sigma_a

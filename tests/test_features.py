@@ -7,6 +7,7 @@ import pandas as pd
 
 from nba_forecast.features import build_pregame_features
 from nba_forecast.labels import build_games_and_labels
+from nba_forecast.models.m4_models import M4_FEATURE_SUBSETS
 from nba_forecast.models.prop_models import PROP_FEATURE_SUBSETS
 
 
@@ -184,3 +185,56 @@ def test_prop_feature_subsets_all_exist_in_feature_builder() -> None:
     for prop, cols in PROP_FEATURE_SUBSETS.items():
         missing = [c for c in cols if c not in avail]
         assert not missing, f"{prop.value} references missing features: {missing}"
+    for prop, cols in M4_FEATURE_SUBSETS.items():
+        missing = [c for c in cols if c not in avail]
+        assert not missing, f"M4 {prop.value} references missing features: {missing}"
+
+
+def test_m4_over_under_referee_and_dnp_features_are_strictly_causal() -> None:
+    s1, tb1, pb1, pbp1 = _make_multi_game_tables(mutate_last_game_pts=100)
+    g1 = build_games_and_labels(s1, tb1, pb1, pbp1)
+    ctx_df = pd.DataFrame(
+        [
+            {
+                "game_id": 2000 + i,
+                "over_under": 225.0 + i,
+                "officials": "Scott Foster|Tony Brothers",
+            }
+            for i in range(4)
+        ]
+    )
+
+    f_no_ctx, feat_names = build_pregame_features(g1, tb1, pb1)
+    assert np.all(f_no_ctx["market_total_available"].to_numpy() == 0.0)
+    assert np.all(np.isfinite(f_no_ctx["market_total"].to_numpy()))
+
+    f1, _ = build_pregame_features(g1, tb1, pb1, espn_context_df=ctx_df)
+    assert np.all(f1["market_total_available"].to_numpy() == 1.0)
+    assert np.all(f1["ref_crew_known"].to_numpy() == 1.0)
+
+    # Mutate game 2000 fouls and game 2000 star DNP status; game 2000 must stay identical,
+    # while game 2001+ must reflect the prior-game changes.
+    tb_mut = tb1.copy()
+    tb_mut.loc[(tb_mut["game_id"] == 2000) & (tb_mut["team_id"] == 1), "fouls"] = 32
+    pb_mut = pb1.copy()
+    pb_mut.loc[(pb_mut["game_id"] == 2001) & (pb_mut["athlete_id"] == 101), "did_not_play"] = True
+    pb_mut.loc[(pb_mut["game_id"] == 2001) & (pb_mut["athlete_id"] == 101), "minutes"] = 0.0
+    pb_mut.loc[(pb_mut["game_id"] == 2001) & (pb_mut["athlete_id"] == 101), "reason"] = "ANKLE"
+
+    f_mut, _ = build_pregame_features(g1, tb_mut, pb_mut, espn_context_df=ctx_df)
+    # Game 2000 (index 0) is unaffected by game 2000/2001 mutations
+    pd.testing.assert_frame_equal(f1.iloc[:1][feat_names], f_mut.iloc[:1][feat_names])
+    # Game 2001 (index 1) sees mutated game 2000 fouls in referee features, NOT game 2001 DNP
+    assert not np.isclose(
+        float(f1.loc[f1["game_id"] == 2001, "ref_crew_foul_diff_eb"].iloc[0]),
+        float(f_mut.loc[f_mut["game_id"] == 2001, "ref_crew_foul_diff_eb"].iloc[0]),
+    )
+    assert np.isclose(
+        float(f1.loc[f1["game_id"] == 2001, "home_prior_dnp_inj_pts"].iloc[0]),
+        float(f_mut.loc[f_mut["game_id"] == 2001, "home_prior_dnp_inj_pts"].iloc[0]),
+    )
+    # Game 2002 (index 2) sees game 2001's injury DNP
+    assert (
+        float(f_mut.loc[f_mut["game_id"] == 2002, "home_prior_dnp_inj_pts"].iloc[0])
+        > float(f1.loc[f1["game_id"] == 2002, "home_prior_dnp_inj_pts"].iloc[0])
+    )
