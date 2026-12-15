@@ -132,6 +132,45 @@ def cmd_backtest() -> dict:
     return report
 
 
+def split_train_cal_by_date(
+    prior_df: pd.DataFrame,
+    *,
+    cal_window_games: int = 400,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split prior games into (train_df, cal_df) on a strict calendar-date boundary."""
+    if len(prior_df) <= 1:
+        return prior_df, prior_df
+    if "game_date" not in prior_df.columns:
+        cal_split = max(1, len(prior_df) - cal_window_games)
+        return prior_df.iloc[:cal_split], prior_df.iloc[cal_split:]
+
+    sort_cols = [c for c in ("game_date_time", "game_date", "game_id") if c in prior_df.columns]
+    ordered = (
+        prior_df.sort_values(sort_cols).reset_index(drop=True)
+        if sort_cols
+        else prior_df.reset_index(drop=True)
+    )
+    dates = pd.to_datetime(ordered["game_date"]).dt.tz_localize(None)
+    if len(ordered) > cal_window_games:
+        cal_boundary_date = dates.iloc[-cal_window_games]
+        train_df = ordered[dates < cal_boundary_date]
+        cal_df = ordered[dates >= cal_boundary_date]
+        if not train_df.empty and not cal_df.empty:
+            assert dates.loc[train_df.index].max() < dates.loc[cal_df.index].min()
+            return train_df, cal_df
+
+    unique_dates = sorted(dates.unique())
+    if len(unique_dates) >= 2:
+        split_date = unique_dates[max(1, len(unique_dates) // 2)]
+        train_df = ordered[dates < split_date]
+        cal_df = ordered[dates >= split_date]
+        if not train_df.empty and not cal_df.empty:
+            return train_df, cal_df
+
+    cal_split = max(1, len(ordered) - cal_window_games)
+    return ordered.iloc[:cal_split], ordered.iloc[cal_split:]
+
+
 def _train_prop_predictions(
     slate_df: pd.DataFrame,
     prior_df: pd.DataFrame,
@@ -139,9 +178,7 @@ def _train_prop_predictions(
     *,
     model_choice: str = "m4",
 ) -> dict[str, list[int]]:
-    cal_split = max(1, len(prior_df) - 400)
-    train_df = prior_df.iloc[:cal_split]
-    cal_df = prior_df.iloc[cal_split:]
+    train_df, cal_df = split_train_cal_by_date(prior_df, cal_window_games=400)
     aux_cols = [c for c in AUX_GAME_COLUMNS if c in prior_df.columns]
     preds_by_prop: dict[str, list[int]] = {}
     for prop in ALL_PROPS:

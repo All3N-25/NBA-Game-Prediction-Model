@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -14,6 +15,23 @@ from nba_forecast.features import build_pregame_features
 from nba_forecast.sportspredict import canonical_team_name
 
 logger = logging.getLogger(__name__)
+NBA_EASTERN_TZ = ZoneInfo("America/New_York")
+
+
+def _to_utc_timestamp(dt: datetime) -> pd.Timestamp:
+    ts = pd.Timestamp(dt)
+    if ts.tzinfo is None:
+        return ts.tz_localize("UTC")
+    return ts.tz_convert("UTC")
+
+
+def _to_nba_game_date(dt: datetime | pd.Timestamp) -> pd.Timestamp:
+    """Convert tip-off timestamp to naive US Eastern NBA game date matching historical labels."""
+    ts_utc = _to_utc_timestamp(dt) if not isinstance(dt, pd.Timestamp) else (
+        dt.tz_localize("UTC") if dt.tzinfo is None else dt.tz_convert("UTC")
+    )
+    et_dt = ts_utc.tz_convert(NBA_EASTERN_TZ)
+    return pd.Timestamp(et_dt.date())
 
 
 @dataclass(frozen=True)
@@ -77,28 +95,64 @@ def resolve_upcoming_espn_game_id(
     away_id: int,
     closing_time: datetime,
     schedule_df: pd.DataFrame,
+    *,
+    exclude_game_ids: set[int] | None = None,
 ) -> int | None:
-    """Find the closest uncompleted regular-season ESPN game_id for (home_id, away_id)."""
+    """Find the closest uncompleted regular-season ESPN game_id for exact (home_id, away_id)."""
     unplayed = schedule_df[
         (schedule_df["season_type"] == 2)
         & (schedule_df["status_type_completed"] == False)  # noqa: E712
     ]
+    if exclude_game_ids:
+        unplayed = unplayed[~unplayed["game_id"].isin(exclude_game_ids)]
     if unplayed.empty:
         return None
-    target_date = pd.Timestamp(closing_time.date())
+    target_date = _to_nba_game_date(closing_time)
+    target_utc = _to_utc_timestamp(closing_time)
     cand = unplayed[
-        (
-            ((unplayed["home_id"] == home_id) & (unplayed["away_id"] == away_id))
-            | ((unplayed["home_id"] == away_id) & (unplayed["away_id"] == home_id))
-        )
+        (unplayed["home_id"] == home_id) & (unplayed["away_id"] == away_id)
     ].copy()
     if cand.empty:
         return None
-    cand["date_diff"] = (pd.to_datetime(cand["game_date"]) - target_date).abs().dt.days
-    cand = cand[cand["date_diff"] <= 2].sort_values("date_diff")
+    cand["date_diff"] = (
+        pd.to_datetime(cand["game_date"]).dt.tz_localize(None) - target_date
+    ).abs().dt.days
+    cand = cand[cand["date_diff"] <= 2]
     if cand.empty:
         return None
+    if "game_date_time" in cand.columns:
+        cand_dt = pd.to_datetime(cand["game_date_time"], utc=True, errors="coerce")
+        cand["time_diff_s"] = (cand_dt - target_utc).abs().dt.total_seconds().fillna(1e12)
+        cand = cand.sort_values(["date_diff", "time_diff_s", "game_id"])
+    else:
+        cand = cand.sort_values(["date_diff", "game_id"])
     return int(cand.iloc[0]["game_id"])
+
+
+def _partition_team_disjoint_batches(stub_rows: list[dict]) -> list[list[dict]]:
+    """Pack upcoming stubs into batches where no team appears more than once per batch.
+
+    Running build_pregame_features separately per team-disjoint batch against completed
+    historical games prevents multi-day dummy-zero stubs from contaminating Elo, rest_days,
+    is_b2b, games_last_7d, or shifted rolling stats of a team's later upcoming game.
+    """
+    batches: list[list[dict]] = []
+    batch_teams: list[set[int]] = []
+    for row in stub_rows:
+        hid = int(row["home_id"])
+        aid = int(row["away_id"])
+        placed = False
+        for batch, teams in zip(batches, batch_teams, strict=True):
+            if hid not in teams and aid not in teams:
+                batch.append(row)
+                teams.add(hid)
+                teams.add(aid)
+                placed = True
+                break
+        if not placed:
+            batches.append([row])
+            batch_teams.append({hid, aid})
+    return batches
 
 
 def build_upcoming_features(
@@ -122,6 +176,8 @@ def build_upcoming_features(
 
     stub_rows: list[dict] = []
     match_id_by_game_id: dict[int, str] = {}
+    ordered_gids: list[int] = []
+    used_game_ids: set[int] = set(int(g) for g in historical_games_df["game_id"].unique())
     live_spreads: list[dict] = []
     live_contexts: list[dict] = []
     injured_out_by_game: dict[int, frozenset[int]] = {}
@@ -142,24 +198,34 @@ def build_upcoming_features(
         away_id, away_abbr = a_info
 
         espn_gid = m.espn_game_id or resolve_upcoming_espn_game_id(
-            home_id, away_id, m.closing_time, schedule_2027_df
+            home_id,
+            away_id,
+            m.closing_time,
+            schedule_2027_df,
+            exclude_game_ids=used_game_ids,
         )
-        if espn_gid is None:
+        if espn_gid is None or espn_gid in used_game_ids:
+            if espn_gid is not None:
+                logger.warning(
+                    "ESPN game_id collision (%s) for match %s; assigning synthetic id",
+                    espn_gid,
+                    m.match_id,
+                )
+            while synth_id in used_game_ids:
+                synth_id -= 1
             gid = synth_id
             synth_id -= 1
         else:
             gid = espn_gid
+        used_game_ids.add(gid)
 
         # Guarantee upcoming stub sorts strictly after all completed historical games
-        dt_utc = pd.Timestamp(m.closing_time)
-        if dt_utc.tzinfo is None:
-            dt_utc = dt_utc.tz_localize("UTC")
-        else:
-            dt_utc = dt_utc.tz_convert("UTC")
+        dt_utc = _to_utc_timestamp(m.closing_time)
         if pd.notna(hist_max_dt) and dt_utc <= hist_max_dt:
             dt_utc = hist_max_dt + pd.Timedelta(hours=1)
+        game_date_et = _to_nba_game_date(dt_utc)
 
-        if espn_provider is not None and espn_gid is not None:
+        if espn_provider is not None and espn_gid is not None and espn_gid == gid:
             ctx = espn_provider.get_game_context(str(espn_gid))
             if ctx is not None:
                 if ctx.odds is not None and ctx.odds.spread_home is not None:
@@ -180,11 +246,12 @@ def build_upcoming_features(
                     injured_out_by_game[gid] = ctx.injured_out_athlete_ids
 
         match_id_by_game_id[gid] = m.match_id
+        ordered_gids.append(gid)
         stub_rows.append(
             {
                 "game_id": gid,
                 "season": hist_season,
-                "game_date": dt_utc.tz_localize(None).normalize(),
+                "game_date": game_date_et,
                 "game_date_time": dt_utc,
                 "home_id": home_id,
                 "away_id": away_id,
@@ -206,12 +273,6 @@ def build_upcoming_features(
     if not stub_rows:
         return pd.DataFrame()
 
-    stub_df = pd.DataFrame(stub_rows)
-    combined_games = pd.concat(
-        [historical_games_df[stub_df.columns], stub_df],
-        ignore_index=True,
-    )
-
     spread_df = pbp_spread_df.copy()
     if live_spreads:
         live_sp_df = pd.DataFrame(live_spreads)
@@ -227,15 +288,33 @@ def build_upcoming_features(
         else:
             ctx_df = live_ctx_df
 
-    all_feats, _ = build_pregame_features(
-        combined_games,
-        team_box_df,
-        player_box_df,
-        pbp_spread_df=spread_df,
-        injured_out_by_game=injured_out_by_game,
-        espn_context_df=ctx_df,
+    batches = _partition_team_disjoint_batches(stub_rows)
+    batch_frames: list[pd.DataFrame] = []
+    for batch in batches:
+        batch_stub_df = pd.DataFrame(batch)
+        batch_gids = set(int(r["game_id"]) for r in batch)
+        combined_games = pd.concat(
+            [historical_games_df[batch_stub_df.columns], batch_stub_df],
+            ignore_index=True,
+        )
+        batch_inj = {g: injured_out_by_game[g] for g in batch_gids if g in injured_out_by_game}
+        all_feats, _ = build_pregame_features(
+            combined_games,
+            team_box_df,
+            player_box_df,
+            pbp_spread_df=spread_df,
+            injured_out_by_game=batch_inj,
+            espn_context_df=ctx_df,
+        )
+        batch_frames.append(all_feats[all_feats["game_id"].isin(batch_gids)].copy())
+
+    up_feats = pd.concat(batch_frames, ignore_index=True)
+    order_map = {gid: idx for idx, gid in enumerate(ordered_gids)}
+    up_feats = (
+        up_feats.assign(_order=up_feats["game_id"].map(order_map))
+        .sort_values("_order")
+        .drop(columns=["_order"])
+        .reset_index(drop=True)
     )
-    target_gids = set(match_id_by_game_id.keys())
-    up_feats = all_feats[all_feats["game_id"].isin(target_gids)].copy()
     up_feats["match_id"] = up_feats["game_id"].map(match_id_by_game_id)
-    return up_feats.reset_index(drop=True)
+    return up_feats

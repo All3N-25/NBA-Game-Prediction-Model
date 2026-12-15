@@ -43,36 +43,35 @@ def normalize_espn_summary(game_id: str, payload: dict[str, Any]) -> EspnGameCon
             if not is_excluded_odds_provider(prov_name):
                 first = entry
                 break
-        if not first and isinstance(pickcenter[0], dict):
-            first = pickcenter[0]
-        raw_spread = first.get("spread")
-        # ESPN positive spread means home is underdog; normalize so positive = home favored
-        spread_home_fav = -float(raw_spread) if raw_spread is not None else None
-        raw_total = first.get("overUnder")
-        total_pts = float(raw_total) if raw_total is not None else None
-        if total_pts is not None and not (170.0 <= total_pts <= 290.0):
-            total_pts = None
+        if first:
+            raw_spread = first.get("spread")
+            # ESPN positive spread means home is underdog; normalize so positive = home favored
+            spread_home_fav = -float(raw_spread) if raw_spread is not None else None
+            raw_total = first.get("overUnder")
+            total_pts = float(raw_total) if raw_total is not None else None
+            if total_pts is not None and not (170.0 <= total_pts <= 290.0):
+                total_pts = None
 
-        home_odds = first.get("homeTeamOdds") or {}
-        away_odds = first.get("awayTeamOdds") or {}
-        p_h_raw = american_moneyline_to_prob(home_odds.get("moneyLine"))
-        p_a_raw = american_moneyline_to_prob(away_odds.get("moneyLine"))
-        home_ml_prob: float | None = None
-        if p_h_raw is not None and p_a_raw is not None and (p_h_raw + p_a_raw) > 0.0:
-            home_ml_prob = p_h_raw / (p_h_raw + p_a_raw)
-        elif p_h_raw is not None:
-            home_ml_prob = p_h_raw
+            home_odds = first.get("homeTeamOdds") or {}
+            away_odds = first.get("awayTeamOdds") or {}
+            p_h_raw = american_moneyline_to_prob(home_odds.get("moneyLine"))
+            p_a_raw = american_moneyline_to_prob(away_odds.get("moneyLine"))
+            home_ml_prob: float | None = None
+            if p_h_raw is not None and p_a_raw is not None and (p_h_raw + p_a_raw) > 0.0:
+                home_ml_prob = p_h_raw / (p_h_raw + p_a_raw)
+            elif p_h_raw is not None:
+                home_ml_prob = p_h_raw
 
-        provider = (first.get("provider") or {}).get("name", "espn_pickcenter")
-        if spread_home_fav is not None or total_pts is not None or home_ml_prob is not None:
-            odds = OddsSnapshot(
-                game_id=str(game_id),
-                home_moneyline_prob=home_ml_prob,
-                spread_home=spread_home_fav,
-                total_points=total_pts,
-                captured_at=datetime.now(UTC),
-                source=str(provider),
-            )
+            provider = (first.get("provider") or {}).get("name", "espn_pickcenter")
+            if spread_home_fav is not None or total_pts is not None or home_ml_prob is not None:
+                odds = OddsSnapshot(
+                    game_id=str(game_id),
+                    home_moneyline_prob=home_ml_prob,
+                    spread_home=spread_home_fav,
+                    total_points=total_pts,
+                    captured_at=datetime.now(UTC),
+                    source=str(provider),
+                )
 
     game_info = payload.get("gameInfo") or {}
     raw_officials = game_info.get("officials") or []

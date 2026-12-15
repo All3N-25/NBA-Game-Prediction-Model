@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from nba_forecast.data.espn_live import EspnLiveContextProvider
+from nba_forecast.data.espn_live import EspnLiveContextProvider, normalize_espn_summary
 
 
 def test_espn_live_context_parses_spread_sign_moneyline_officials_and_injuries() -> None:
@@ -53,3 +53,26 @@ def test_espn_live_context_parses_spread_sign_moneyline_officials_and_injuries()
 
         odds = provider.get_game_odds("401937117")
         assert odds is not None and odds.spread_home == pytest.approx(-9.5)
+
+
+def test_espn_live_excludes_live_and_betfair_without_fallback() -> None:
+    only_excluded = {
+        "pickcenter": [
+            {"provider": {"name": "Betfair Exchange"}, "spread": -3.5, "overUnder": 228.5},
+            {"provider": {"name": "ESPN BET Live"}, "spread": -4.0, "overUnder": 230.0},
+        ]
+    }
+    ctx_none = normalize_espn_summary("401937117", only_excluded)
+    assert ctx_none.odds is None
+
+    mixed = {
+        "pickcenter": [
+            {"provider": {"name": "Betfair Exchange"}, "spread": -1.5, "overUnder": 210.5},
+            {"provider": {"name": "DraftKings"}, "spread": -6.5, "overUnder": 226.5},
+        ]
+    }
+    ctx_valid = normalize_espn_summary("401937117", mixed)
+    assert ctx_valid.odds is not None
+    assert ctx_valid.odds.source == "DraftKings"
+    assert ctx_valid.odds.spread_home == pytest.approx(6.5)
+    assert ctx_valid.odds.total_points == pytest.approx(226.5)
