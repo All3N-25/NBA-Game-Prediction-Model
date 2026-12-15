@@ -4,11 +4,50 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Mapping
-from math import exp
+from math import erfc, exp, log, sqrt
 
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
+
+_SQRT2 = sqrt(2.0)
+_INV_SQRT_2PI = 1.0 / sqrt(2.0 * np.pi)
+
+
+def _norm_sf(x: float, mu: float, sd: float) -> float:
+    """Fast exact Normal survival function P(X >= x) via erfc."""
+    return 0.5 * erfc((x - mu) / (max(1e-6, sd) * _SQRT2))
+
+
+def _logit(p: float) -> float:
+    pc = max(0.005, min(0.995, p))
+    return log(pc / (1.0 - pc))
+
+
+def _nb_p_ge5(mu: float, var: float) -> float:
+    """Exact P(X >= 5) for overdispersed Negative Binomial(mean=mu, var=var)."""
+    if mu <= 1e-4:
+        return 0.0
+    if var <= mu * 1.01:
+        cdf4 = exp(-mu) * (1.0 + mu + mu**2 / 2.0 + mu**3 / 6.0 + mu**4 / 24.0)
+        return float(max(0.0, min(0.99, 1.0 - cdf4)))
+    r = (mu * mu) / (var - mu)
+    p = mu / var
+    q = 1.0 - p
+    pk = exp(r * log(max(1e-12, p)))
+    cdf = pk
+    for k in range(1, 5):
+        pk = pk * ((r + k - 1.0) * q / k)
+        cdf += pk
+    return float(max(0.0, min(0.99, 1.0 - cdf)))
+
+
+def _sigmoid(x: float) -> float:
+    if x >= 20.0:
+        return 1.0
+    if x <= -20.0:
+        return 0.0
+    return 1.0 / (1.0 + exp(-x))
 
 
 def _poisson_binomial_at_least_two(probs: list[float]) -> float:
@@ -108,6 +147,11 @@ def build_player_pregame_features(
         "blocks",
         "three_point_field_goals_made",
         "three_point_field_goals_attempted",
+        "field_goals_attempted",
+        "free_throws_attempted",
+        "offensive_rebounds",
+        "turnovers",
+        "fouls",
     ):
         if col in pb.columns:
             pb[col] = pd.to_numeric(pb[col], errors="coerce").fillna(0.0)
@@ -141,6 +185,15 @@ def build_player_pregame_features(
     pb["is_25"] = (pb["points"] >= 25).astype(np.float64)
     pb["is_5_3pm"] = (pb["three_point_field_goals_made"] >= 5).astype(np.float64)
     pb["fg3a"] = pb["three_point_field_goals_attempted"].astype(np.float64)
+    pb["near_dd"] = (
+        (pb["points"] >= 8.0) & ((pb["rebounds"] >= 8.0) | (pb["assists"] >= 8.0))
+    ).astype(np.float64)
+    pb["usg_num"] = (
+        pb["field_goals_attempted"] + 0.44 * pb["free_throws_attempted"] + pb["turnovers"]
+    ).astype(np.float64)
+    pb["fg2a"] = (
+        pb["field_goals_attempted"] - pb["three_point_field_goals_attempted"]
+    ).clip(lower=0.0).astype(np.float64)
 
     # Empirical Bayes shrinkage priors (m=5 games)
     priors = {
@@ -155,7 +208,30 @@ def build_player_pregame_features(
 
     # Build chronological player state & team recent-3-game roster state in one fast pass
     # Index pb rows by (game_id, team_id) for post-game state updates ONLY
-    PlayerTuple = tuple[int, float, float, float, float, float, float, float, float, float, float]
+    PlayerTuple = tuple[
+        int,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+    ]
     game_team_players: dict[tuple[int, int], list[PlayerTuple]] = {}
     for row in pb[
         [
@@ -173,6 +249,16 @@ def build_player_pregame_features(
             "assists",
             "three_point_field_goals_made",
             "is_starter",
+            "turnovers",
+            "steals",
+            "fouls",
+            "free_throws_attempted",
+            "usg_num",
+            "near_dd",
+            "field_goals_attempted",
+            "fg2a",
+            "offensive_rebounds",
+            "blocks",
         ]
     ].itertuples(index=False):
         key = (int(row.game_id), int(row.team_id))
@@ -190,6 +276,16 @@ def build_player_pregame_features(
                 float(row.assists),
                 float(row.three_point_field_goals_made),
                 float(row.is_starter),
+                float(row.turnovers),
+                float(row.steals),
+                float(row.fouls),
+                float(row.free_throws_attempted),
+                float(row.usg_num),
+                float(row.near_dd),
+                float(row.field_goals_attempted),
+                float(row.fg2a),
+                float(row.offensive_rebounds),
+                float(row.blocks),
             )
         )
 
@@ -198,6 +294,20 @@ def build_player_pregame_features(
     # Per-player continuous EWMA state for M3 features:
     # [n, min_m, pts_m, pts_v, reb_m, reb_v, ast_m, ast_v, s3m, s3a, m3a, starter_m]
     cont_state: dict[int, list[float]] = {}
+    # Per-player extended EWMA state for V2 player-prop features (strictly causal):
+    # [ng, pts_fast, min_fast, starter_fast, n_starts, pts_start_m, n_bench, pts_bench_m,
+    #  min_bench_m, emp_dd_m, emp_30_m, emp_25_m, emp_5_3pm_m, fg3m_m, fg3m_v,
+    #  tov_m, stl_m, pf_m, fta_m, usg_m, near_dd_m, fga_m, fg2a_m, oreb_m, blk_m, stl_fast]
+    rich_state: dict[int, list[float]] = {}
+    # Strictly causal team/opponent matchup context from player_box:
+    # [nt, pts_for, pts_allowed, opp_max_pts, opp_has_30, opp_has_25, opp_dd_cnt,
+    #  opp_reb, opp_ast, opp_3pm, opp_has_5_3pm, opp_bench_pts, n_losses, has_25_in_loss,
+    #  n_wins, opp_has_25_in_win]
+    team_ctx: dict[int, list[float]] = {}
+    team_last_starters: dict[int, set[int]] = {}
+    team_season_rosters_5: dict[int, deque[list[int]]] = {}
+    team_season_games_5: dict[int, deque[int]] = {}
+    team_last_season: dict[int, int] = {}
     # Per-team last 3 games' active athlete_ids (M2/M3) and 5-game history (M4 DNP)
     team_recent_rosters: dict[int, deque[list[int]]] = {}
     team_recent_rosters_5: dict[int, deque[list[int]]] = {}
@@ -379,6 +489,347 @@ def build_player_pregame_features(
         rated.sort(key=lambda r: r[6], reverse=True)  # sort by projected minutes desc
         return rated[:10]
 
+    def _team_ctx_vals(tid: int) -> tuple[float, ...]:
+        st = team_ctx.get(tid)
+        if st is None:
+            return (
+                113.0,
+                113.0,
+                29.0,
+                0.42,
+                0.72,
+                1.80,
+                44.0,
+                26.0,
+                13.0,
+                0.38,
+                36.0,
+                0.62,
+                0.62,
+            )
+        nt, pf, pa, omp, o30, o25, odd, oreb, oast, o3m, o5, obp, nl, h25l, nw, oh25w = st
+        w = nt / (nt + 8.0)
+        wl = nl / (nl + 6.0)
+        ww = nw / (nw + 6.0)
+        return (
+            w * pf + (1.0 - w) * 113.0,
+            w * pa + (1.0 - w) * 113.0,
+            w * omp + (1.0 - w) * 29.0,
+            w * o30 + (1.0 - w) * 0.42,
+            w * o25 + (1.0 - w) * 0.72,
+            w * odd + (1.0 - w) * 1.80,
+            w * oreb + (1.0 - w) * 44.0,
+            w * oast + (1.0 - w) * 26.0,
+            w * o3m + (1.0 - w) * 13.0,
+            w * o5 + (1.0 - w) * 0.38,
+            w * obp + (1.0 - w) * 36.0,
+            wl * h25l + (1.0 - wl) * 0.62,
+            ww * oh25w + (1.0 - ww) * 0.62,
+        )
+
+    def _v2_team_candidates(
+        tid: int, out_ids: frozenset[int], cur_season: int | None
+    ) -> tuple[list[dict[str, float]], dict[str, float]]:
+        """Build availability-weighted rotation with usage redistribution & starter promotion."""
+        # Prefer current-season recent games when available (eliminates April->Oct stale rosters!)
+        if (
+            cur_season is not None
+            and team_last_season.get(tid) == cur_season
+            and team_season_rosters_5.get(tid)
+        ):
+            recent_r = team_season_rosters_5.get(tid)
+            recent_g = team_season_games_5.get(tid)
+        else:
+            recent_r = team_recent_rosters_5.get(tid)
+            recent_g = team_recent_games.get(tid)
+        empty_summary = {
+            "missing_starters": 0.0,
+            "missing_usg_share": 0.0,
+            "missing_min_frac": 0.0,
+            "missing_tov": 0.0,
+            "missing_fta": 0.0,
+            "promo_bench_pts": 35.0,
+            "promo_bench_min": 80.0,
+            "bench_top1_pts": 11.0,
+            "bench_top2_pts": 19.0,
+            "bench_depth_cnt": 3.0,
+            "bench_usg": 28.0,
+            "starter_min": 160.0,
+            "implied_bench_min": 80.0,
+            "implied_bench_pts": 35.0,
+            "proj_tov": 13.5,
+            "proj_stl": 7.5,
+            "proj_stl_fast": 7.5,
+            "starter_stl": 4.8,
+            "starter_tov": 9.0,
+            "proj_tov_per_usg": 0.12,
+            "proj_pf": 19.5,
+            "proj_fta": 22.0,
+            "starter_fta": 15.0,
+            "top2_fta": 10.0,
+            "proj_2pa": 52.0,
+            "proj_fta_rate": 0.25,
+            "proj_oreb": 10.5,
+            "proj_blk": 5.0,
+            "proj_reb": 44.0,
+            "proj_ast": 26.0,
+            "rot_pts_sum": 110.0,
+        }
+        if not recent_r or not recent_g:
+            return [], empty_summary
+
+        last_gid = recent_g[-1]
+        last_inj = game_team_dnp_inj.get((last_gid, tid), set())
+        last_cd = game_team_dnp_cd.get((last_gid, tid), set())
+        last_st = team_last_starters.get(tid, set())
+
+        cand_ago: dict[int, int] = {}
+        n_rec = len(recent_r)
+        for pos, roster in enumerate(recent_r):
+            ago = n_rec - 1 - pos
+            for pid in roster:
+                cand_ago[pid] = min(cand_ago.get(pid, 99), ago)
+
+        cands: list[dict[str, float]] = []
+        tot_usg_pool = 0.0
+        miss_usg_pool = 0.0
+        tot_min_pool = 0.0
+        miss_min_pool = 0.0
+        missing_starters = 0.0
+        missing_tov = 0.0
+        missing_fta = 0.0
+
+        for pid, ago in cand_ago.items():
+            info = _cont_rates(pid)
+            rst = rich_state.get(pid)
+            min_m, pts_m, pts_sd, reb_m, reb_sd, ast_m, ast_sd, p3, a3, st_m = info
+            if rst is None:
+                ng_r = 0.0
+                pts_fast = pts_m
+                min_fast = min_m
+                st_fast = st_m
+                pts_bench_eb = pts_m * 0.68
+                min_bench_eb = min_m * 0.68
+                emp_dd = 0.05
+                emp_30 = 0.02
+                emp_25 = 0.06
+                emp_5 = 0.02
+                fg3m_m = p3 * a3
+                fg3m_v = fg3m_m * 1.25
+                tov_m = 1.2
+                stl_m = 0.7
+                pf_m = 1.9
+                fta_m = 2.0
+                usg_m = 10.0
+                near_dd = 0.08
+                fga_m = 7.5
+                fg2a_m = 5.0
+                oreb_m = 1.0
+                blk_m = 0.45
+                stl_fast = 0.7
+            else:
+                (
+                    ng_r,
+                    pts_fast,
+                    min_fast,
+                    st_fast,
+                    _ns,
+                    _pts_st,
+                    nb,
+                    pts_b,
+                    min_b,
+                    emp_dd,
+                    emp_30,
+                    emp_25,
+                    emp_5,
+                    fg3m_m,
+                    fg3m_v,
+                    tov_m,
+                    stl_m,
+                    pf_m,
+                    fta_m,
+                    usg_m,
+                    near_dd,
+                    fga_m,
+                    fg2a_m,
+                    oreb_m,
+                    blk_m,
+                    stl_fast,
+                ) = rst
+                wb = nb / (nb + 4.0)
+                pts_bench_eb = wb * pts_b + (1.0 - wb) * (pts_m * 0.68)
+                min_bench_eb = wb * min_b + (1.0 - wb) * (min_m * 0.68)
+                wr = ng_r / (ng_r + 6.0)
+                tov_m = wr * tov_m + (1.0 - wr) * 1.2
+                stl_m = wr * stl_m + (1.0 - wr) * 0.7
+                stl_fast = wr * stl_fast + (1.0 - wr) * 0.7
+                pf_m = wr * pf_m + (1.0 - wr) * 1.9
+                fta_m = wr * fta_m + (1.0 - wr) * 2.0
+                usg_m = wr * usg_m + (1.0 - wr) * 10.0
+                near_dd = wr * near_dd + (1.0 - wr) * 0.08
+                fga_m = wr * fga_m + (1.0 - wr) * 7.5
+                fg2a_m = wr * fg2a_m + (1.0 - wr) * 5.0
+                oreb_m = wr * oreb_m + (1.0 - wr) * 1.0
+                blk_m = wr * blk_m + (1.0 - wr) * 0.45
+
+            is_hi = min_m >= 24.0
+            if pid in out_ids:
+                p_avail = 0.0
+            elif ago == 0:
+                p_avail = 0.92 if is_hi else 0.80
+            elif ago == 1:
+                if pid in last_inj:
+                    p_avail = 0.61 if is_hi else 0.52
+                elif pid in last_cd:
+                    p_avail = 0.47
+                else:
+                    p_avail = 0.49 if is_hi else 0.25
+            elif ago == 2:
+                if pid in last_inj:
+                    p_avail = 0.45 if is_hi else 0.30
+                elif pid in last_cd:
+                    p_avail = 0.36 if is_hi else 0.43
+                else:
+                    p_avail = 0.24 if is_hi else 0.14
+            else:
+                if pid in last_inj:
+                    p_avail = 0.25 if is_hi else 0.15
+                else:
+                    p_avail = 0.10 if is_hi else 0.06
+
+            was_st = 1.0 if pid in last_st else 0.0
+            tot_usg_pool += usg_m
+            tot_min_pool += min_m
+            if ago >= 1 or pid in out_ids:
+                miss_w = 1.0 - p_avail
+                miss_usg_pool += usg_m * miss_w
+                miss_min_pool += min_m * miss_w
+                missing_tov += tov_m * miss_w
+                missing_fta += fta_m * miss_w
+                if was_st > 0.5 or st_fast >= 0.6:
+                    missing_starters += miss_w
+
+            if p_avail <= 0.0:
+                continue
+
+            # Blend medium-term EWMA pts with recent form
+            pts_blend = 0.72 * pts_m + 0.28 * pts_fast
+            starter_score = (
+                0.55 * was_st + 0.30 * st_fast + 0.15 * min(1.0, min_fast / 34.0)
+            ) * p_avail
+            cands.append(
+                {
+                    "pid": float(pid),
+                    "ago": float(ago),
+                    "p_avail": p_avail,
+                    "ng": ng_r,
+                    "min_m": min_m,
+                    "min_fast": min_fast,
+                    "pts_m": pts_m,
+                    "pts_blend": pts_blend,
+                    "pts_sd": pts_sd,
+                    "reb_m": reb_m,
+                    "reb_sd": reb_sd,
+                    "ast_m": ast_m,
+                    "ast_sd": ast_sd,
+                    "p3": p3,
+                    "a3": a3,
+                    "fg3m_m": fg3m_m,
+                    "fg3m_v": fg3m_v,
+                    "emp_dd": emp_dd,
+                    "emp_30": emp_30,
+                    "emp_25": emp_25,
+                    "emp_5": emp_5,
+                    "near_dd": near_dd,
+                    "tov_m": tov_m,
+                    "stl_m": stl_m,
+                    "stl_fast": stl_fast,
+                    "pf_m": pf_m,
+                    "fta_m": fta_m,
+                    "usg_m": usg_m,
+                    "fga_m": fga_m,
+                    "fg2a_m": fg2a_m,
+                    "oreb_m": oreb_m,
+                    "blk_m": blk_m,
+                    "pts_bench_eb": pts_bench_eb,
+                    "min_bench_eb": min_bench_eb,
+                    "starter_score": starter_score,
+                }
+            )
+
+        miss_usg_share = min(0.35, miss_usg_pool / max(1.0, tot_usg_pool))
+        miss_min_frac = min(0.35, miss_min_pool / max(1.0, tot_min_pool))
+
+        # Sort by starter_score to assign projected Starting 5 vs Bench (with promotion!)
+        cands_by_st = sorted(cands, key=lambda d: d["starter_score"], reverse=True)
+        starter_cands = cands_by_st[:5]
+        bench_cands = cands_by_st[5:12]
+        promo_bench_pts = sum(d["pts_bench_eb"] * d["p_avail"] for d in bench_cands)
+        promo_bench_min = sum(d["min_bench_eb"] * d["p_avail"] for d in bench_cands)
+        bench_pts_sorted = sorted(
+            (d["pts_bench_eb"] * d["p_avail"] for d in bench_cands), reverse=True
+        )
+        bench_top1_pts = bench_pts_sorted[0] if bench_pts_sorted else 8.0
+        bench_top2_pts = sum(bench_pts_sorted[:2]) if bench_pts_sorted else 15.0
+        bench_depth_cnt = sum(
+            d["p_avail"] * _sigmoid((d["pts_bench_eb"] - 6.0) / 2.0) for d in bench_cands
+        )
+        bench_usg = sum(d["usg_m"] * 0.72 * d["p_avail"] for d in bench_cands)
+        starter_min = sum(d["min_fast"] * d["p_avail"] for d in starter_cands)
+        implied_bench_min = max(25.0, min(140.0, 240.0 - starter_min))
+        bench_ppm = promo_bench_pts / max(20.0, promo_bench_min)
+        implied_bench_pts = bench_ppm * implied_bench_min
+        starter_stl = sum(d["stl_m"] * d["p_avail"] for d in starter_cands)
+        starter_tov = sum(d["tov_m"] * d["p_avail"] for d in starter_cands)
+        starter_fta = sum(d["fta_m"] * d["p_avail"] for d in starter_cands)
+
+        # Keep top-10 by expected minutes for counting props & minutes-normalized lineup stats
+        cands.sort(key=lambda d: d["min_m"] * d["p_avail"], reverse=True)
+        top10 = cands[:10]
+        raw_min_sum = sum(d["min_m"] * d["p_avail"] for d in top10)
+        min_norm = min(1.30, max(0.85, 240.0 / max(120.0, raw_min_sum)))
+        rot_pts_sum = sum(d["pts_blend"] * d["p_avail"] for d in top10) * min_norm
+        proj_tov = sum(d["tov_m"] * d["p_avail"] for d in top10) * min_norm
+        proj_usg = sum(d["usg_m"] * d["p_avail"] for d in top10) * min_norm
+        proj_fga = sum(d["fga_m"] * d["p_avail"] for d in top10) * min_norm
+        proj_fta = sum(d["fta_m"] * d["p_avail"] for d in top10) * min_norm
+        fta_sorted = sorted((d["fta_m"] * d["p_avail"] for d in top10), reverse=True)
+
+        summary = {
+            "missing_starters": float(missing_starters),
+            "missing_usg_share": float(miss_usg_share),
+            "missing_min_frac": float(miss_min_frac),
+            "missing_tov": float(missing_tov),
+            "missing_fta": float(missing_fta),
+            "promo_bench_pts": float(promo_bench_pts),
+            "promo_bench_min": float(promo_bench_min),
+            "bench_top1_pts": float(bench_top1_pts),
+            "bench_top2_pts": float(bench_top2_pts),
+            "bench_depth_cnt": float(bench_depth_cnt),
+            "bench_usg": float(bench_usg),
+            "starter_min": float(starter_min),
+            "implied_bench_min": float(implied_bench_min),
+            "implied_bench_pts": float(implied_bench_pts),
+            "proj_tov": float(proj_tov),
+            "proj_stl": float(sum(d["stl_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_stl_fast": float(sum(d["stl_fast"] * d["p_avail"] for d in top10) * min_norm),
+            "starter_stl": float(starter_stl),
+            "starter_tov": float(starter_tov),
+            "proj_tov_per_usg": float(proj_tov / max(40.0, proj_usg)),
+            "proj_pf": float(sum(d["pf_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_fta": float(proj_fta),
+            "starter_fta": float(starter_fta),
+            "top2_fta": float(sum(fta_sorted[:2])),
+            "proj_2pa": float(sum(d["fg2a_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_fta_rate": float(proj_fta / max(40.0, proj_fga)),
+            "proj_oreb": float(sum(d["oreb_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_blk": float(sum(d["blk_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_reb": float(sum(d["reb_m"] * d["p_avail"] for d in top10) * min_norm),
+            "proj_ast": float(sum(d["ast_m"] * d["p_avail"] for d in top10) * min_norm),
+            "rot_pts_sum": float(max(85.0, rot_pts_sum)),
+        }
+        return top10, summary
+
     n_games = len(ordered_games)
     out_cols: dict[str, np.ndarray] = {
         "pb_prob_any_30_pts": np.zeros(n_games, dtype=np.float64),
@@ -445,8 +896,64 @@ def build_player_pregame_features(
         "home_avail_pts_ratio": np.zeros(n_games, dtype=np.float64),
         "away_avail_pts_ratio": np.zeros(n_games, dtype=np.float64),
         "sum_avail_pts_ratio": np.zeros(n_games, dtype=np.float64),
+        # V2 strictly causal player-prop features (verified via 17-fold chronological ablations)
+        # 30+ pts
+        "v2_eb_pb_any_30_pts": np.zeros(n_games, dtype=np.float64),
+        "v2_top1_pts_share_max": np.zeros(n_games, dtype=np.float64),
+        "v2_top1_pts_share_sum": np.zeros(n_games, dtype=np.float64),
+        "v2_n_20ppg_avail": np.zeros(n_games, dtype=np.float64),
+        "v2_opp_max_pts_allowed_sum": np.zeros(n_games, dtype=np.float64),
+        # Losing team 25+ pts
+        "v2_eb_pb_losing_25": np.zeros(n_games, dtype=np.float64),
+        "v2_eb_pb_losing_25_logit": np.zeros(n_games, dtype=np.float64),
+        "v2_exp_loser_has_25_in_loss": np.zeros(n_games, dtype=np.float64),
+        "v2_exp_winner_opp_has_25_in_win": np.zeros(n_games, dtype=np.float64),
+        "v2_exp_loser_has_25_combo": np.zeros(n_games, dtype=np.float64),
+        # 2+ Double-Doubles
+        "v2_eb_pb_2plus_dd": np.zeros(n_games, dtype=np.float64),
+        "v2_eb_sum_p_dd": np.zeros(n_games, dtype=np.float64),
+        "v2_top1_p_dd": np.zeros(n_games, dtype=np.float64),
+        "v2_top2_p_dd": np.zeros(n_games, dtype=np.float64),
+        "v2_top3_p_dd": np.zeros(n_games, dtype=np.float64),
+        # 5+ 3PM
+        "v2_eb_pb_any_5_3pm": np.zeros(n_games, dtype=np.float64),
+        "v2_eb_pb_any_5_3pm_logit": np.zeros(n_games, dtype=np.float64),
+        "v2_opp_3pm_allowed_sum": np.zeros(n_games, dtype=np.float64),
+        "v2_opp_has_5_3pm_allowed_sum": np.zeros(n_games, dtype=np.float64),
+        "v2_top1_3pa_max": np.zeros(n_games, dtype=np.float64),
+        # Bench scoring (starter promotion + bench-role scoring)
+        "v2_promo_home_bench_pts": np.zeros(n_games, dtype=np.float64),
+        "v2_promo_away_bench_pts": np.zeros(n_games, dtype=np.float64),
+        "v2_promo_bench_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_promo_bench_min_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_diff_bench_top1_pts": np.zeros(n_games, dtype=np.float64),
+        "v2_bench_top2_pts_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_diff_bench_depth_cnt": np.zeros(n_games, dtype=np.float64),
+        "v2_diff_opp_bench_allowed": np.zeros(n_games, dtype=np.float64),
+        "v2_implied_bench_pts_diff": np.zeros(n_games, dtype=np.float64),
+        # Lineup Turnovers & Steals
+        "v2_proj_home_stl": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_away_stl": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_stl_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_tov_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_stl_fast_diff": np.zeros(n_games, dtype=np.float64),
+        # Lineup Personal Fouls / Foul-Drawing (FTA, 2PA, FTA-rate, OREB)
+        "v2_proj_home_fta": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_away_fta": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_fta_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_home_2pa": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_away_2pa": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_2pa_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_fta_rate_diff": np.zeros(n_games, dtype=np.float64),
+        "v2_proj_oreb_diff": np.zeros(n_games, dtype=np.float64),
     }
 
+    z_sp_arr = (
+        norm.ppf(np.clip(home_win_probs, 0.02, 0.98))
+        if home_win_probs is not None
+        else np.full(n_games, float(norm.ppf(0.55)), dtype=np.float64)
+    )
+    has_season_col = "season" in ordered_games.columns
     inj_map = injured_out_by_game or {}
     for idx, row in enumerate(ordered_games.itertuples(index=False)):
         gid = int(row.game_id)
@@ -588,22 +1095,333 @@ def build_player_pregame_features(
             dh_meta["avail_pts_ratio"] + da_meta["avail_pts_ratio"]
         )
 
+        # V2 strictly causal player-prop feature computation (using prior games ONLY)
+        cur_season = int(row.season) if has_season_col else None
+        vh_cands, vh_sum = _v2_team_candidates(hid, out_ids, cur_season)
+        va_cands, va_sum = _v2_team_candidates(aid, out_ids, cur_season)
+        h_ctx = _team_ctx_vals(hid)
+        a_ctx = _team_ctx_vals(aid)
+        # h_ctx: (pf, pa, opp_max_pts, opp_has_30, opp_has_25, opp_dd, opp_reb,
+        #         opp_ast, opp_3pm, opp_has_5, opp_bench, has_25_in_loss, opp_has_25_in_win)
+
+        # Market spread & inverse-Mills conditional losing-team score expectations
+        p_h_clip = max(0.02, min(0.98, p_home))
+        z_sp = float(z_sp_arr[idx])
+        mu_m = 12.0 * z_sp
+        phi_z = _INV_SQRT_2PI * exp(-0.5 * z_sp * z_sp)
+        exp_m_if_h_loss = mu_m - 12.0 * phi_z / (1.0 - p_h_clip)
+        exp_m_if_a_loss = mu_m + 12.0 * phi_z / p_h_clip
+        base_tot = 0.5 * (h_ctx[0] + a_ctx[1]) + 0.5 * (a_ctx[0] + h_ctx[1])
+        exp_h_pts_uncond = 0.5 * (base_tot + mu_m)
+        exp_a_pts_uncond = 0.5 * (base_tot - mu_m)
+        exp_h_pts_if_loss = 0.5 * (base_tot + exp_m_if_h_loss)
+        exp_a_pts_if_loss = 0.5 * (base_tot - exp_m_if_a_loss)
+
+        # Opponent & usage-redistribution multipliers (gently shrunk toward 1.0)
+        h_opp_pts_mult = max(0.90, min(1.12, 1.0 + 0.45 * (a_ctx[1] / 113.0 - 1.0)))
+        a_opp_pts_mult = max(0.90, min(1.12, 1.0 + 0.45 * (h_ctx[1] / 113.0 - 1.0)))
+        h_opp_3pm_mult = max(0.88, min(1.15, 1.0 + 0.45 * (a_ctx[8] / 13.0 - 1.0)))
+        a_opp_3pm_mult = max(0.88, min(1.15, 1.0 + 0.45 * (h_ctx[8] / 13.0 - 1.0)))
+        h_opp_dd_mult = max(
+            0.90, min(1.12, 1.0 + 0.35 * (0.5 * (a_ctx[6] / 44.0 + a_ctx[7] / 26.0) - 1.0))
+        )
+        a_opp_dd_mult = max(
+            0.90, min(1.12, 1.0 + 0.35 * (0.5 * (h_ctx[6] / 44.0 + h_ctx[7] / 26.0) - 1.0))
+        )
+        h_usg_boost = 1.0 + 0.35 * vh_sum["missing_usg_share"]
+        a_usg_boost = 1.0 + 0.35 * va_sum["missing_usg_share"]
+
+        # Conditional losing-score ratio relative to team's normal scoring baseline
+        h_loss_ratio = max(
+            0.78, min(1.06, 1.0 + 0.70 * (exp_h_pts_if_loss / max(85.0, h_ctx[0]) - 1.0))
+        )
+        a_loss_ratio = max(
+            0.78, min(1.06, 1.0 + 0.70 * (exp_a_pts_if_loss / max(85.0, a_ctx[0]) - 1.0))
+        )
+        # Blowout discount if expected losing margin is huge (stars sit Q4)
+        h_blow_disc = max(0.90, 1.0 - 0.004 * max(0.0, abs(exp_m_if_h_loss) - 10.0))
+        a_blow_disc = max(0.90, 1.0 - 0.004 * max(0.0, abs(exp_m_if_a_loss) - 10.0))
+        h_loss_scale = h_loss_ratio * h_blow_disc
+        a_loss_scale = a_loss_ratio * a_blow_disc
+
+        # Compute per-player distributional probabilities for Home and Away
+        def _team_v2_probs(
+            cands: list[dict[str, float]],
+            opp_pts_m: float,
+            opp_3pm_m: float,
+            opp_dd_m: float,
+            usg_b: float,
+            loss_scale: float,
+            team_exp_pts: float,
+        ) -> dict[str, object]:
+            p30_eb: list[float] = []
+            p30_adj: list[float] = []
+            p30_unadj: list[float] = []
+            p25_cond: list[float] = []
+            p25_eb: list[float] = []
+            pdd_eb: list[float] = []
+            p5_nb: list[float] = []
+            p5_eb: list[float] = []
+            pts_list: list[float] = []
+            lam3_list: list[float] = []
+            fg3a_list: list[float] = []
+            n20 = 0.0
+            near_dd_sum = 0.0
+
+            for d in cands:
+                pa = d["p_avail"]
+                ng_r = d["ng"]
+                # Only active (ago == 0) players absorb missing-teammate usage
+                ub = usg_b if d["ago"] < 0.5 else 1.0
+                pts_adj = d["pts_blend"] * opp_pts_m * ub
+                pts_sd = d["pts_sd"]
+                w_emp = ng_r / (ng_r + 18.0)
+
+                # 30+ pts: Normal + Parametric-Prior EB
+                p30_raw = _norm_sf(29.5, d["pts_blend"] * opp_pts_m, pts_sd)
+                p30_u = _norm_sf(29.5, pts_adj, pts_sd)
+                # Shift empirical rate gently by ratio of adjusted/unadjusted Normal tail
+                base_n30 = max(1e-4, _norm_sf(29.5, d["pts_m"], pts_sd))
+                ratio_30 = max(0.5, min(1.8, p30_u / base_n30))
+                p30_e = w_emp * min(0.95, d["emp_30"] * ratio_30) + (1.0 - w_emp) * p30_u
+                p30_unadj.append(max(0.0, min(0.99, p30_raw * pa)))
+                p30_adj.append(max(0.0, min(0.99, p30_u * pa)))
+                p30_eb.append(max(0.0, min(0.99, p30_e * pa)))
+
+                # 25+ pts conditional on team losing
+                pts_if_loss = pts_adj * loss_scale
+                p25_c = _norm_sf(24.5, pts_if_loss, pts_sd)
+                base_n25 = max(1e-4, _norm_sf(24.5, d["pts_m"], pts_sd))
+                ratio_25 = max(0.45, min(1.6, p25_c / base_n25))
+                p25_e = w_emp * min(0.95, d["emp_25"] * ratio_25) + (1.0 - w_emp) * p25_c
+                p25_cond.append(max(0.0, min(0.99, p25_c * pa)))
+                p25_eb.append(max(0.0, min(0.99, p25_e * pa)))
+
+                # Double-Double: Parametric-Prior EB correcting independent Normal downward bias
+                pp10 = _norm_sf(9.5, pts_adj, pts_sd)
+                pr10 = _norm_sf(9.5, d["reb_m"] * opp_dd_m * (1.0 + 0.25 * (ub - 1.0)), d["reb_sd"])
+                pa10 = _norm_sf(9.5, d["ast_m"] * opp_dd_m * (1.0 + 0.25 * (ub - 1.0)), d["ast_sd"])
+                pdd_ind = pp10 * pr10 + pp10 * pa10 + pr10 * pa10 - 2.0 * pp10 * pr10 * pa10
+                # Empirical Bayes weighting player empirical DD rate (captures correlation)
+                w_dd = ng_r / (ng_r + 12.0)
+                pdd_e = w_dd * min(0.98, d["emp_dd"] * opp_dd_m * ub) + (1.0 - w_dd) * pdd_ind
+                pdd_eb.append(max(0.0, min(0.99, pdd_e * pa)))
+                near_dd_sum += d["near_dd"] * pa
+
+                # 5+ 3PM: Negative Binomial (overdispersed Fano ~ 1.25) + Parametric-Prior EB
+                lam3 = max(0.01, d["p3"] * d["a3"] * opp_3pm_m * (1.0 + 0.5 * (ub - 1.0)))
+                w_v3 = ng_r / (ng_r + 15.0)
+                fano_emp = d["fg3m_v"] / max(0.25, d["fg3m_m"])
+                fano_eb = w_v3 * max(1.02, min(2.2, fano_emp)) + (1.0 - w_v3) * 1.25
+                p5_n = _nb_p_ge5(lam3, lam3 * fano_eb)
+                w_5 = ng_r / (ng_r + 22.0)
+                p5_e = w_5 * min(0.90, d["emp_5"] * opp_3pm_m) + (1.0 - w_5) * p5_n
+                p5_nb.append(max(0.0, min(0.99, p5_n * pa)))
+                p5_eb.append(max(0.0, min(0.99, p5_e * pa)))
+
+                pts_eff = pts_adj * pa
+                pts_list.append(pts_eff)
+                lam3_list.append(lam3 * pa)
+                fg3a_list.append(d["a3"] * pa)
+                n20 += pa * _sigmoid((pts_adj - 20.0) / 3.0)
+
+            pts_sorted = sorted(pts_list, reverse=True)
+            top1_p = pts_sorted[0] if pts_sorted else 18.0
+            top2_p = pts_sorted[1] if len(pts_sorted) > 1 else 13.0
+            top1_share = top1_p / max(80.0, team_exp_pts)
+            return {
+                "p30_eb": p30_eb,
+                "p30_adj": p30_adj,
+                "p30_unadj": p30_unadj,
+                "p25_cond": p25_cond,
+                "p25_eb": p25_eb,
+                "pdd_eb": pdd_eb,
+                "p5_nb": p5_nb,
+                "p5_eb": p5_eb,
+                "top1_pts": top1_p,
+                "top2_pts": top2_p,
+                "top1_share": top1_share,
+                "pts_sorted": pts_sorted,
+                "lam3_list": lam3_list,
+                "fg3a_list": fg3a_list,
+                "n20": n20,
+                "near_dd_sum": near_dd_sum,
+            }
+
+        hv2 = _team_v2_probs(
+            vh_cands,
+            h_opp_pts_mult,
+            h_opp_3pm_mult,
+            h_opp_dd_mult,
+            h_usg_boost,
+            h_loss_scale,
+            exp_h_pts_uncond,
+        )
+        av2 = _team_v2_probs(
+            va_cands,
+            a_opp_pts_mult,
+            a_opp_3pm_mult,
+            a_opp_dd_mult,
+            a_usg_boost,
+            a_loss_scale,
+            exp_a_pts_uncond,
+        )
+
+        # 30+ pts V2 features
+        v2_p30_eb_all = hv2["p30_eb"] + av2["p30_eb"]  # type: ignore[operator]
+        out_cols["v2_eb_pb_any_30_pts"][idx] = _prob_any(v2_p30_eb_all)
+        out_cols["v2_top1_pts_share_max"][idx] = max(
+            float(hv2["top1_share"]), float(av2["top1_share"])
+        )
+        out_cols["v2_top1_pts_share_sum"][idx] = float(hv2["top1_share"]) + float(av2["top1_share"])
+        out_cols["v2_n_20ppg_avail"][idx] = float(hv2["n20"]) + float(av2["n20"])
+        out_cols["v2_opp_max_pts_allowed_sum"][idx] = h_ctx[2] + a_ctx[2]
+
+        # Losing team 25+ pts V2 features
+        eb_h25_loss = _prob_any(hv2["p25_eb"])  # type: ignore[arg-type]
+        eb_a25_loss = _prob_any(av2["p25_eb"])  # type: ignore[arg-type]
+        eb_l25 = p_home * eb_a25_loss + (1.0 - p_home) * eb_h25_loss
+        exp_lose_25 = p_home * a_ctx[11] + (1.0 - p_home) * h_ctx[11]
+        exp_win_opp_25 = p_home * h_ctx[12] + (1.0 - p_home) * a_ctx[12]
+
+        out_cols["v2_eb_pb_losing_25"][idx] = eb_l25
+        out_cols["v2_eb_pb_losing_25_logit"][idx] = _logit(eb_l25)
+        out_cols["v2_exp_loser_has_25_in_loss"][idx] = exp_lose_25
+        out_cols["v2_exp_winner_opp_has_25_in_win"][idx] = exp_win_opp_25
+        out_cols["v2_exp_loser_has_25_combo"][idx] = 0.5 * (exp_lose_25 + exp_win_opp_25)
+
+        # 2+ Double-Doubles V2 features
+        v2_pdd_all = hv2["pdd_eb"] + av2["pdd_eb"]  # type: ignore[operator]
+        pdd_sorted = sorted(v2_pdd_all, reverse=True)
+        out_cols["v2_eb_pb_2plus_dd"][idx] = _poisson_binomial_at_least_two(v2_pdd_all)
+        out_cols["v2_eb_sum_p_dd"][idx] = sum(v2_pdd_all)
+        out_cols["v2_top1_p_dd"][idx] = pdd_sorted[0] if len(pdd_sorted) > 0 else 0.05
+        out_cols["v2_top2_p_dd"][idx] = pdd_sorted[1] if len(pdd_sorted) > 1 else 0.05
+        out_cols["v2_top3_p_dd"][idx] = pdd_sorted[2] if len(pdd_sorted) > 2 else 0.05
+
+        # 5+ 3PM V2 features
+        v2_p5_eb_all = hv2["p5_eb"] + av2["p5_eb"]  # type: ignore[operator]
+        eb_any_5 = _prob_any(v2_p5_eb_all)
+        all_3pa = sorted(hv2["fg3a_list"] + av2["fg3a_list"], reverse=True)  # type: ignore[operator]
+        out_cols["v2_eb_pb_any_5_3pm"][idx] = eb_any_5
+        out_cols["v2_eb_pb_any_5_3pm_logit"][idx] = _logit(eb_any_5)
+        out_cols["v2_opp_3pm_allowed_sum"][idx] = h_ctx[8] + a_ctx[8]
+        out_cols["v2_opp_has_5_3pm_allowed_sum"][idx] = h_ctx[9] + a_ctx[9]
+        out_cols["v2_top1_3pa_max"][idx] = all_3pa[0] if all_3pa else 4.0
+
+        # Bench scoring V2 features (starter promotion + bench-role scoring)
+        out_cols["v2_promo_home_bench_pts"][idx] = vh_sum["promo_bench_pts"]
+        out_cols["v2_promo_away_bench_pts"][idx] = va_sum["promo_bench_pts"]
+        out_cols["v2_promo_bench_diff"][idx] = (
+            vh_sum["promo_bench_pts"] - va_sum["promo_bench_pts"]
+        )
+        out_cols["v2_promo_bench_min_diff"][idx] = (
+            vh_sum["promo_bench_min"] - va_sum["promo_bench_min"]
+        )
+        out_cols["v2_diff_bench_top1_pts"][idx] = (
+            vh_sum["bench_top1_pts"] - va_sum["bench_top1_pts"]
+        )
+        out_cols["v2_bench_top2_pts_diff"][idx] = (
+            vh_sum["bench_top2_pts"] - va_sum["bench_top2_pts"]
+        )
+        out_cols["v2_diff_bench_depth_cnt"][idx] = (
+            vh_sum["bench_depth_cnt"] - va_sum["bench_depth_cnt"]
+        )
+        out_cols["v2_diff_opp_bench_allowed"][idx] = a_ctx[10] - h_ctx[10]
+        out_cols["v2_implied_bench_pts_diff"][idx] = (
+            vh_sum["implied_bench_pts"] - va_sum["implied_bench_pts"]
+        )
+
+        # Lineup Turnovers & Steals V2 features
+        out_cols["v2_proj_home_stl"][idx] = vh_sum["proj_stl"]
+        out_cols["v2_proj_away_stl"][idx] = va_sum["proj_stl"]
+        out_cols["v2_proj_stl_diff"][idx] = vh_sum["proj_stl"] - va_sum["proj_stl"]
+        out_cols["v2_proj_tov_diff"][idx] = vh_sum["proj_tov"] - va_sum["proj_tov"]
+        out_cols["v2_proj_stl_fast_diff"][idx] = (
+            vh_sum["proj_stl_fast"] - va_sum["proj_stl_fast"]
+        )
+
+        # Lineup Personal Fouls / Foul-Drawing V2 features
+        out_cols["v2_proj_home_fta"][idx] = vh_sum["proj_fta"]
+        out_cols["v2_proj_away_fta"][idx] = va_sum["proj_fta"]
+        out_cols["v2_proj_fta_diff"][idx] = vh_sum["proj_fta"] - va_sum["proj_fta"]
+        out_cols["v2_proj_home_2pa"][idx] = vh_sum["proj_2pa"]
+        out_cols["v2_proj_away_2pa"][idx] = va_sum["proj_2pa"]
+        out_cols["v2_proj_2pa_diff"][idx] = vh_sum["proj_2pa"] - va_sum["proj_2pa"]
+        out_cols["v2_proj_fta_rate_diff"][idx] = (
+            vh_sum["proj_fta_rate"] - va_sum["proj_fta_rate"]
+        )
+        out_cols["v2_proj_oreb_diff"][idx] = vh_sum["proj_oreb"] - va_sum["proj_oreb"]
+
         # Update player & team state ONLY AFTER recording pre-game features
+        team_game_stats: dict[int, tuple[float, ...]] = {}
         for tid in (hid, aid):
             players = game_team_players.get((gid, tid))
             if not players:
                 continue
             roster_ids: list[int] = []
+            starter_ids: set[int] = set()
+            t_pts = 0.0
+            t_max_pts = 0.0
+            t_has_30 = 0.0
+            t_has_25 = 0.0
+            t_dd_cnt = 0.0
+            t_reb = 0.0
+            t_ast = 0.0
+            t_3pm = 0.0
+            t_has_5 = 0.0
+            t_bench_pts = 0.0
+
             for p_tuple in players:
-                pid = p_tuple[0]
+                (
+                    pid,
+                    is_dd,
+                    is_30,
+                    is_25,
+                    is_5,
+                    pts,
+                    fg3a,
+                    mins,
+                    reb,
+                    ast,
+                    fg3m,
+                    st_flag,
+                    tov,
+                    stl,
+                    pf,
+                    fta,
+                    usg_num,
+                    near_dd,
+                    fga,
+                    fg2a,
+                    oreb,
+                    blk,
+                ) = p_tuple
                 roster_ids.append(pid)
+                if st_flag >= 0.5:
+                    starter_ids.add(pid)
+                else:
+                    t_bench_pts += pts
+                t_pts += pts
+                if pts > t_max_pts:
+                    t_max_pts = pts
+                if is_30 > 0.5:
+                    t_has_30 = 1.0
+                if is_25 > 0.5:
+                    t_has_25 = 1.0
+                t_dd_cnt += is_dd
+                t_reb += reb
+                t_ast += ast
+                t_3pm += fg3m
+                if is_5 > 0.5:
+                    t_has_5 = 1.0
+
                 dq = player_hist.get(pid)
                 if dq is None:
                     dq = deque(maxlen=15)
                     player_hist[pid] = dq
                 dq.append(p_tuple[1:8])
 
-                _, _, _, _, _, pts, fg3a, mins, reb, ast, fg3m, st_flag = p_tuple
                 old = cont_state.get(pid)
                 if old is None:
                     cont_state[pid] = [
@@ -637,6 +1455,127 @@ def build_player_pregame_features(
                         (1.0 - a) * m3a + a * fg3a,
                         (1.0 - a) * stm + a * st_flag,
                     ]
+
+                # Update V2 rich_state strictly post-game
+                rold = rich_state.get(pid)
+                if rold is None:
+                    rich_state[pid] = [
+                        1.0,
+                        pts,
+                        mins,
+                        st_flag,
+                        1.0 if st_flag >= 0.5 else 0.0,
+                        pts if st_flag >= 0.5 else 14.0,
+                        0.0 if st_flag >= 0.5 else 1.0,
+                        pts if st_flag < 0.5 else pts * 0.68,
+                        mins if st_flag < 0.5 else mins * 0.68,
+                        is_dd,
+                        is_30,
+                        is_25,
+                        is_5,
+                        fg3m,
+                        max(0.5, fg3m * 1.25),
+                        tov,
+                        stl,
+                        pf,
+                        fta,
+                        usg_num,
+                        near_dd,
+                        fga,
+                        fg2a,
+                        oreb,
+                        blk,
+                        stl,
+                    ]
+                else:
+                    (
+                        rng,
+                        pf_f,
+                        mf_f,
+                        sf_f,
+                        ns,
+                        pst,
+                        nb,
+                        pb_m,
+                        mb_m,
+                        edd,
+                        e30,
+                        e25,
+                        e5,
+                        f3m,
+                        f3v,
+                        tm,
+                        sm,
+                        pfm,
+                        ftm,
+                        um,
+                        ndm,
+                        fgam,
+                        fg2am,
+                        orebm,
+                        blkm,
+                        sf_stl,
+                    ) = rold
+                    rng1 = rng + 1.0
+                    af = max(0.22, 1.0 / rng1)
+                    amf = max(0.28, 1.0 / rng1)
+                    asf = max(0.35, 1.0 / rng1)
+                    ae = max(0.06, 1.0 / rng1)
+                    a8 = max(0.08, 1.0 / rng1)
+                    if st_flag >= 0.5:
+                        ns1 = ns + 1.0
+                        ast_r = max(0.12, 1.0 / ns1)
+                        pst1 = (1.0 - ast_r) * pst + ast_r * pts
+                        nb1, pb1, mb1 = nb, pb_m, mb_m
+                    else:
+                        nb1 = nb + 1.0
+                        ab_r = max(0.12, 1.0 / nb1)
+                        pb1 = (1.0 - ab_r) * pb_m + ab_r * pts
+                        mb1 = (1.0 - ab_r) * mb_m + ab_r * mins
+                        ns1, pst1 = ns, pst
+                    rich_state[pid] = [
+                        rng1,
+                        (1.0 - af) * pf_f + af * pts,
+                        (1.0 - amf) * mf_f + amf * mins,
+                        (1.0 - asf) * sf_f + asf * st_flag,
+                        ns1,
+                        pst1,
+                        nb1,
+                        pb1,
+                        mb1,
+                        (1.0 - ae) * edd + ae * is_dd,
+                        (1.0 - ae) * e30 + ae * is_30,
+                        (1.0 - ae) * e25 + ae * is_25,
+                        (1.0 - ae) * e5 + ae * is_5,
+                        (1.0 - a8) * f3m + a8 * fg3m,
+                        (1.0 - a8) * f3v + a8 * (fg3m - f3m) ** 2,
+                        (1.0 - a8) * tm + a8 * tov,
+                        (1.0 - a8) * sm + a8 * stl,
+                        (1.0 - a8) * pfm + a8 * pf,
+                        (1.0 - a8) * ftm + a8 * fta,
+                        (1.0 - a8) * um + a8 * usg_num,
+                        (1.0 - a8) * ndm + a8 * near_dd,
+                        (1.0 - a8) * fgam + a8 * fga,
+                        (1.0 - a8) * fg2am + a8 * fg2a,
+                        (1.0 - a8) * orebm + a8 * oreb,
+                        (1.0 - a8) * blkm + a8 * blk,
+                        (1.0 - af) * sf_stl + af * stl,
+                    ]
+
+            team_last_starters[tid] = starter_ids
+            team_game_stats[tid] = (
+                t_pts,
+                t_max_pts,
+                t_has_30,
+                t_has_25,
+                t_dd_cnt,
+                t_reb,
+                t_ast,
+                t_3pm,
+                t_has_5,
+                t_bench_pts,
+            )
+
             t_dq = team_recent_rosters.get(tid)
             if t_dq is None:
                 t_dq = deque(maxlen=3)
@@ -655,7 +1594,75 @@ def build_player_pregame_features(
                 team_recent_games[tid] = g_dq
             g_dq.append(gid)
 
-    res = pd.DataFrame({"game_id": ordered_games["game_id"].values})
-    for col, arr in out_cols.items():
-        res[col] = arr
-    return res
+            if cur_season is not None:
+                if team_last_season.get(tid) != cur_season:
+                    team_season_rosters_5[tid] = deque(maxlen=5)
+                    team_season_games_5[tid] = deque(maxlen=5)
+                    team_last_season[tid] = cur_season
+                team_season_rosters_5[tid].append(roster_ids)
+                team_season_games_5[tid].append(gid)
+
+        # Update team_ctx strictly post-game when both teams have player_box stats
+        if hid in team_game_stats and aid in team_game_stats:
+            hs = team_game_stats[hid]
+            as_ = team_game_stats[aid]
+            for tid, own, opp in ((hid, hs, as_), (aid, as_, hs)):
+                lost = own[0] < opp[0]
+                won = own[0] > opp[0]
+                told = team_ctx.get(tid)
+                if told is None:
+                    team_ctx[tid] = [
+                        1.0,
+                        own[0],
+                        opp[0],
+                        opp[1],
+                        opp[2],
+                        opp[3],
+                        opp[4],
+                        opp[5],
+                        opp[6],
+                        opp[7],
+                        opp[8],
+                        opp[9],
+                        1.0 if lost else 0.0,
+                        own[3] if lost else 0.62,
+                        1.0 if won else 0.0,
+                        opp[3] if won else 0.62,
+                    ]
+                else:
+                    nt1 = told[0] + 1.0
+                    at = max(0.075, 1.0 / nt1)
+                    if lost:
+                        nl1 = told[12] + 1.0
+                        al = max(0.08, 1.0 / nl1)
+                        h25l = (1.0 - al) * told[13] + al * own[3]
+                    else:
+                        nl1 = told[12]
+                        h25l = told[13]
+                    if won:
+                        nw1 = told[14] + 1.0
+                        aw = max(0.08, 1.0 / nw1)
+                        oh25w = (1.0 - aw) * told[15] + aw * opp[3]
+                    else:
+                        nw1 = told[14]
+                        oh25w = told[15]
+                    team_ctx[tid] = [
+                        nt1,
+                        (1.0 - at) * told[1] + at * own[0],
+                        (1.0 - at) * told[2] + at * opp[0],
+                        (1.0 - at) * told[3] + at * opp[1],
+                        (1.0 - at) * told[4] + at * opp[2],
+                        (1.0 - at) * told[5] + at * opp[3],
+                        (1.0 - at) * told[6] + at * opp[4],
+                        (1.0 - at) * told[7] + at * opp[5],
+                        (1.0 - at) * told[8] + at * opp[6],
+                        (1.0 - at) * told[9] + at * opp[7],
+                        (1.0 - at) * told[10] + at * opp[8],
+                        (1.0 - at) * told[11] + at * opp[9],
+                        nl1,
+                        h25l,
+                        nw1,
+                        oh25w,
+                    ]
+
+    return pd.DataFrame({"game_id": ordered_games["game_id"].values, **out_cols})

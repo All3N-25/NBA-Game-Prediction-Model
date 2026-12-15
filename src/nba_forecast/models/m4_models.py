@@ -17,48 +17,6 @@ M4_FEATURE_SUBSETS[PropId.BOTH_SCORE_25_Q1] = M3_FEATURE_SUBSETS[PropId.BOTH_SCO
     "market_exp_away_q1",
     "market_min_exp_q1",
     "market_q1_analytical_both_25",
-    "gp_blend_home_q1",
-    "gp_blend_away_q1",
-    "gp_blend_q1_both_25",
-    "exp_home_pts_ewm25",
-    "exp_away_pts_ewm25",
-    "home_off_rtg_ewm25",
-    "away_off_rtg_ewm25",
-    "home_def_rtg_ewm25",
-    "away_def_rtg_ewm25",
-    "home_pace_proxy_ewm25",
-    "away_pace_proxy_ewm25",
-    "sum_pace_ewm25",
-)
-M4_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4] = M3_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4] + (
-    "market_spread_gauss_pdf",
-    "bb_q4_both_lead_prob_tot",
-    "sum_q3_close_5_ewm60",
-    "sum_q3_close_8_ewm60",
-)
-M4_FEATURE_SUBSETS[PropId.HOME_BENCH_OUTSCORES_AWAY] = M3_FEATURE_SUBSETS[
-    PropId.HOME_BENCH_OUTSCORES_AWAY
-] + (
-    "home_bench_pts_share_ewm25",
-    "away_bench_pts_share_ewm25",
-    "diff_bench_pts_share_ewm25",
-    "market_exp_home_bench",
-    "market_exp_away_bench",
-    "market_exp_bench_diff",
-    "spread_x_bench_share_diff",
-    "spread_x_bench_usage_diff",
-    "diff_bench_usage_share_ewm25",
-    "diff_bench_fga_share_ewm25",
-    "diff_bench_usage_share_ewm10",
-    "market_exp_bench_usage_diff",
-    "adj_bench_exp_diff",
-)
-M4_FEATURE_SUBSETS[PropId.HOME_MORE_TURNOVERS] = M3_FEATURE_SUBSETS[
-    PropId.HOME_MORE_TURNOVERS
-] + (
-    "diff_fast_break_matchup_ewm25",
-    "diff_unforced_tov_ewm25",
-    "diff_unforced_tov_ewm60",
 )
 M4_FEATURE_SUBSETS[PropId.HOME_MORE_PERSONAL_FOULS] = M3_FEATURE_SUBSETS[
     PropId.HOME_MORE_PERSONAL_FOULS
@@ -67,11 +25,6 @@ M4_FEATURE_SUBSETS[PropId.HOME_MORE_PERSONAL_FOULS] = M3_FEATURE_SUBSETS[
     "ref_crew_home_more_fouls_eb",
     "ref_crew_foul_diff_delta",
     "ref_crew_vol_x_diff_foul_ewm25",
-    "diff_blocks_ewm25",
-    "home_starter_foul_share_ewm25",
-    "away_starter_foul_share_ewm25",
-    "exp_foul_diff_ewm25",
-    "exp_foul_diff_ewm60",
 )
 M4_FEATURE_SUBSETS[PropId.TWO_PLUS_DOUBLE_DOUBLES] = M3_FEATURE_SUBSETS[
     PropId.TWO_PLUS_DOUBLE_DOUBLES
@@ -81,7 +34,6 @@ M4_FEATURE_SUBSETS[PropId.TWO_PLUS_DOUBLE_DOUBLES] = M3_FEATURE_SUBSETS[
     "market_total",
     "market_implied_home_pts",
     "market_implied_away_pts",
-    "sum_is_b2b",
 )
 M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = M3_FEATURE_SUBSETS[
     PropId.ANY_PLAYER_30_PLUS_PTS
@@ -92,10 +44,6 @@ M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = M3_FEATURE_SUBSETS[
     "market_total",
     "market_implied_home_pts",
     "market_implied_away_pts",
-    "sum_efg_pct_ewm60",
-    "sum_opp_efg_pct_ewm60",
-    "exp_home_starter_pts_ewm25",
-    "exp_away_starter_pts_ewm25",
 )
 M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = (
     "dnp_pb_any_5_3pm",
@@ -107,11 +55,6 @@ M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = (
     "market_total",
     "market_implied_home_pts",
     "market_implied_away_pts",
-    "sum_pace_x_fg3a_rate_ewm25",
-    "sum_opp_fg3_pct_ewm60",
-    "adj_fg3m_exp_h",
-    "adj_fg3m_exp_a",
-    "adj_fg3m_exp_sum",
 ) + tuple(
     c for c in M3_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] if not c.startswith("cont_")
 )
@@ -127,8 +70,6 @@ M4_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS] = (
     "market_total",
     "market_implied_home_pts",
     "market_implied_away_pts",
-    "exp_home_starter_pts_ewm25",
-    "exp_away_starter_pts_ewm25",
 ) + tuple(
     c
     for c in M3_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS]
