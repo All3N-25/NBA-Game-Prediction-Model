@@ -1,104 +1,89 @@
 # Next Steps & Production Recommendations
 
-Actionable, prioritized roadmap derived directly from the verified audit, 2025-26 chronological simulation, live-inference bug fixes, and Phase 1–2 modeling results documented in `MODEL_FINDINGS_AND_PROOFS.md`.
+Actionable, prioritized roadmap grounded directly in the verified audit, 2025-26 chronological simulation, and Phase 2 M5 results documented in `MODEL_FINDINGS_AND_PROOFS.md`.
 
 ---
 
-## Priority Overview
+## Already Shipped & Verified in M5 (`bf6a3ff`)
 
-| Priority | Initiative | Expected Impact | Effort | Target Timing |
+The following high-impact upgrades are **already implemented, tested (`85 passed`, `ruff` clean), and verified (`#33`)** on `swarm-final`:
+- **Combined `M5PropModel` as CLI default (`--model m5`)**: 17-fold Mean Brier `0.224299` (`+0.1480 pts [+0.1108, +0.1853]` vs M4, 17/17 folds, 10/10 props), Mean ECE `0.013084`, and `+0.1546 pts` on the full 2025-26 weekly simulation (`7/7` months) + `+0.1340 pts` on 2026-27 YTD (`3/3` months). `m4`, `m3`, and `m2` remain preserved bit-for-bit as rollback fallbacks.
+- **All 5 Live-Inference & Pipeline Bug Fixes (`405ab53` / `bf6a3ff`)**: Exact `(home_id, away_id)` orientation & collision guard, team-disjoint multi-day stub batching (zero dummy-zero leakage), US Eastern (`America/New_York`) NBA game dates (fixing 77.2% evening B2B/date bug), excluded `live`/`betfair` odds filtering, and date-boundary train/cal splitting.
+- **`home_win` Cubic Spread Upgrade**: 2-parameter `(spread, (spread/10)^3)` logistic model shipped in M5 (`home_win` ECE cut from `0.01991 -> 0.01373`, `+0.0255 pts`, 14/17 folds).
+
+---
+
+## Priority Roadmap (Remaining Work)
+
+| Priority | Initiative | Quantified Impact / Rationale (linked to `MODEL_FINDINGS_AND_PROOFS.md`) | Effort | Target Timing |
 |---|---|---|---|---|
-| **P0** | Deploy verified Phase 2 **M5** + 5 live-inference fixes & rebuild `pregame_features.parquet` | Immediate Brier + ECE lift + fixes 77.2% evening B2B/date bug & multi-day stub leakage | Low | Immediately after Phase 2 merge |
-| **P0** | Schedule live submissions **45–90 min pre-tip** (`--within-hours 2`) + daily data refresh | Captures officials, late injury scratches, & closing spreads/totals; avoids `-0.20 pts` feed-outage losses | Low | Day 1 of live ops |
-| **P1** | Deploy **feed-outage skip guardrails** (spread/total missingness) & **crowd-Brier logger** (`GET /results`) | Prevents negative-EV submissions during ESPN outages; unlocks calibrated crowd-edge skipping | Low–Med | Week 1 of live ops |
-| **P1** | Integrate **official NBA Injury Report / confirmed starting lineups** (30–60 min pre-tip) | Highest-ROI feature upgrade; directly attacks `30+pts` & `losing_25+` early-season/2027 drift | Medium | Before Nov 2026 round |
-| **P2** | Add **sportsbook player-prop O/U & closing line movement** feeds (pts/reb/ast/3pm lines) | Direct market signal for the 4 highest-variance player props (`30+pts`, `5+3pm`, `2+DD`, `losing_25+`) | Med–High | Pre-season / Round 2 |
-| **P2** | Build **nested inner-CV selection**, **`home_win` cubic-spread upgrade**, & early-season market-only Q1 fallback | Eliminates selection optimism (`#21`), lowers `home_win` ECE (`0.020->0.014`), addresses `GP<=5` Q1 drag | Medium | Pre-season |
-| **P3** | Automated **weekly simulation & monthly drift monitoring** with rollback gates (`m5 -> m4 -> m3 -> m2`) | Protects monthly leaderboard standing against NBA scoring/whistle regime shifts | Low | Ongoing Nov 2026 – Apr 2027 |
+| **P0** | Rebuild `pregame_features.parquet` (536 cols) & switch live cron to `--model m5` (`--within-hours 2`) | Immediately activates verified `+0.148 pts` M5 lift & 5 live-inference fixes; T-45m refresh captures officials (`+0.125 pts` on fouls), late scratches, & closing lines (§3, §5, §10) | Low | Immediately |
+| **P1** | Implement **feed-outage skip guardrails** (missing spread / missing total) in `cli.py:cmd_submit` | Prevents `-1.230 pts` (`home_win`), `-0.279 pts` (`q4`), `-0.689 pts` (`q1`), & `-0.773 pts` (`30+pts`) losses during ESPN outages (§9) | Low | Week 1 of live ops |
+| **P1** | Build **live-vs-crowd results tracker** (`scripts/track_live_results.py` via read-only `GET /results`) | Unlocks empirical `(Crowd_Brier - Your_Brier)` calibration by prop & edge decile to safely tune skip thresholds (§2.1, §9) | Low–Med | Week 1–2 of live ops |
+| **P1** | Ingest **official NBA Injury Report & confirmed starting lineups** (30–60 min pre-tip) | Highest-ROI feature upgrade; closes train/serve gap between prior-game DNP proxy and live scratches, targeting `30+pts` & `losing_25+` (§4.2, §7) | Medium | Before Nov 2026 round |
+| **P2** | Add **multi-book consensus odds & sportsbook player-prop O/U lines** (pts/reb/ast/3pm) | Direct market signal for the 4 highest-variance player props (`30+pts`, `5+3pm`, `2+DD`, `losing_25+`) where resolution headroom remains largest (§4.1, §10.2) | Med–High | Pre-season / Round 2 |
+| **P2** | Implement **strict nested inner-CV tuning** & **early-season (`GP <= 5`) market-only Q1 fallback** | Eliminates `#21` 17-fold selection optimism (§8.3) and addresses `both_score_25_q1` `GP <= 5` collapse (`-0.04` to `-0.93 pts`) after `#28` ruled out team-box carryover (§6.3, §9) | Medium | Pre-season |
+| **P3** | Automated **monthly drift alerts & weekly simulation regression checks** | Guards monthly leaderboard standing against NBA scoring/whistle regime shifts with zero-friction rollback (`m5 -> m4 -> m3 -> m2`) (§3, §4.2) | Low | Ongoing Nov 2026 – Apr 2027 |
 
 ---
 
-## 1. Immediate Launch Checklist (P0 — Before Next Live Submission)
+## 1. Immediate Production Launch Steps (P0)
 
-1. **Merge & Rebuild Dataset**:
-   - Once Phase 2 combined M5 passes independent verification, merge to the deployment branch and run:
-     ```bash
-     .venv/bin/python -m nba_forecast.cli fetch
-     .venv/bin/python -m nba_forecast.cli build-dataset
-     .venv/bin/pytest -q && .venv/bin/ruff check src tests scripts
-     ```
-2. **Verify Fixed Live-Inference Pipeline**:
-   - Confirm `src/nba_forecast/inference.py` includes all fixes from `405ab53`: exact `(home_id, away_id)` orientation, team-disjoint multi-day batching, US Eastern (`America/New_York`) NBA game dates, non-excluded odds filtering, and date-boundary train/cal splitting.
-3. **Dry-Run Before Switching Live Model to `--model m5`**:
-   - Run an end-to-end SportsPredict dry-run first and inspect logged market counts, resolved ESPN game IDs, spread/total coverage, and `[1, 99]` integer ranges:
-     ```bash
-     .venv/bin/python -m nba_forecast.cli submit --mode dry-run --model m5 --within-hours 3
-     ```
-   - Never hardcode or print `.env` API tokens; keep one bot per player strictly enforced.
-
----
-
-## 2. Live Submission Timing & Retraining Cadence (P0)
-
-1. **Submit Close to Tip-Off (`--within-hours 2`, run every 30–60 min on game days)**:
-   - **Why**:
-     - NBA officiating crews are released ~90 minutes before tip-off (worth `+0.125 pts` on `home_more_personal_fouls`).
-     - Late injury scratches (`Out`/`Doubtful`) flip starter vs. 6th-man promotion, bench depth, and 30+/DD/5+3PM ceilings.
-     - Pre-game spreads and totals are sharpest 30–60 minutes before tip (avoiding stale morning lines).
-   - **Idempotent Reconciliation**: `SportsPredictClient.reconcile_and_submit` already updates only changed open markets (`PATCH /predictions/{id}`) and skips unchanged predictions, so polling at T-3h (safety baseline) and again at T-45m (final injury/officials/closing-odds update) is safe, idempotent, and rate-limit-compliant (`55 rpm` sliding window).
-2. **Retrain Weekly (or Daily on Fresh Data)**:
-   - Our 2025-26 full-season simulation proved **weekly expanding retraining beats monthly retraining** (`0.226592` vs `0.226786`, `+0.0194 pts` on 2025-26; `+0.0101 pts` on 2026-27 YTD) because models adapt faster to roster trades, rotation shifts, and seasonal scoring/whistle drift.
-   - `cli.py:cmd_submit` already retrains fresh on all completed historical games (`< today`), so simply running `fetch` + `build-dataset` once every morning (after West Coast finals conclude, ~09:00 UTC / 04:00 ET) automatically gives daily-fresh expanding models!
+1. **Refresh Raw Data & Rebuild the 536-Feature Matrix**:
+   ```bash
+   .venv/bin/python -m nba_forecast.cli fetch
+   .venv/bin/python -m nba_forecast.cli build-dataset
+   .venv/bin/pytest -q && .venv/bin/ruff check src tests scripts
+   ```
+2. **Verify Live Dry-Run with Default M5 Before Enabling Live Writes**:
+   ```bash
+   .venv/bin/python -m nba_forecast.cli submit --mode dry-run --model m5 --within-hours 4
+   ```
+   Confirm `0` unrecognized markets, non-missing ESPN spreads/totals, and all probabilities `int` in `[1, 99]`.
+3. **Recommended Daily Game-Day Cron Schedule**:
+   - **Morning (~09:00 UTC / 04:00 ET)**: Run `fetch` and `build-dataset` once West Coast finals settle. Because `cli.py:cmd_submit` retrains fresh on all prior completed games, this gives daily expanding retraining (which our 2025-26 simulation showed outperforms monthly retraining by `+0.019 pts`, §3).
+   - **T-3h Safety Pass**: `submit --mode live --model m5 --within-hours 4` (ensures every open game has a valid forecast well before tip-off).
+   - **T-45m Closing Pass** (every 30 min on game evenings): `submit --mode live --model m5 --within-hours 2`. Because `SportsPredictClient.reconcile_and_submit` is idempotent (`PATCH` only changed open markets), this safely picks up game-day referee crews (posted ~90 min pre-tip), late `Out`/`Doubtful` injury scratches, and closing spreads/totals.
 
 ---
 
-## 3. Data-Backed Skipping Policy & Feed-Outage Guardrails (P1)
+## 2. Data-Backed Skipping Policy & Feed-Outage Guardrails (P1)
 
-Because skipping a question nets **`0.0` points** while an uncalibrated or feed-starved forecast risks large negative points against a Vegas-informed crowd, implement explicit, logged skip rules rather than silent median imputation:
+Skipping a question nets **`0.0` points**, whereas submitting a feed-starved forecast risks large negative crowd-benchmarked points.
 
-1. **Deploy Immediately (Hard Data-Quality Skip Rules — Backed by §9 Stress Tests)**:
-   - **Missing `market_home_spread`** (ESPN summary returned no valid non-excluded spread):
-     - **Skip `home_win`** (`-1.230 pts` degradation under Elo fallback) and **`both_lead_q4`** (`-0.279 pts`, leaving only `+0.103 pts` over naive `rec400`).
-     - Keep other props unless total is also missing.
-   - **Missing `market_total`** (`market_total_available == 0`):
-     - **Skip `both_score_25_q1`** (`-0.689 pts`, leaving only `+0.056 pts` over `rec400`) and strongly consider skipping **`any_player_30_plus_pts`** (`-0.773 pts`) when total cannot be fetched from any book.
-   - **Missing Officials (`ref_crew_known == 0`)**:
-     - **Do NOT skip** `home_more_personal_fouls` — outage costs only `-0.125 pts`, leaving `+1.811 pts` vs `rec400`.
-2. **Deploy Conditionally After Logging Live Crowd Brier (Empirical Calibration Rules)**:
-   - **Early-Season Openers (`min(home_gp, away_gp) <= 2` / `<= 5`)**: Audit and `@feat-team`'s `#28` follow-up show `both_score_25_q1` turns negative vs `rec400` through `GP <= 5` (`-0.04 pts`, and `-0.93 pts` at `GP <= 2`), while `home_bench_outscores_away` (`-0.08`) and `any_player_30_plus_pts` (`-0.05`) dip at `GP <= 2` (`GP == 0` openers: `fouls -2.11`, `q1 -1.59`, `30+pts -1.19`). Because team-level season-carryover priors failed (`#28`), deploy either a **market-only Q1 fallback** or selective skip on `both_score_25_q1` during `GP <= 5` (and re-verify on Phase 2 M5).
-   - **Low-Edge Threshold (`|p_model - p_crowd| < tau` or `|p_model - p_rec400| < 0.015`)**: In M4 OOS, the bottom 13.3% of predictions (`|p - p_rec400| < 0.02`) generated only `0.2%` of total skill points (`+0.028 pts` avg vs `rec400`). **Do not enable an arbitrary threshold blindly** — first log 2–4 weeks of real `GET /results` settled scores, measure exact `(Crowd_Brier - Your_Brier)` by edge decile and prop, and only enable skipping where empirical EV vs the actual crowd is negative.
+1. **Hard Outage Guardrails (Implement in `cli.py:cmd_submit` / `inference.py` Immediately)**:
+   - Track two boolean flags per upcoming match in `build_upcoming_features`: `live_spread_available` and `live_total_available` (strictly from non-excluded live ESPN providers).
+   - **If `not live_spread_available`**: Skip `home_win` (`-1.230 pts` under Elo fallback, §9) and `both_lead_q4` (`-0.279 pts`, leaving only `+0.103 pts` over `rec400`).
+   - **If `not live_total_available`**: Skip `both_score_25_q1` (`-0.689 pts`, leaving only `+0.056 pts` over `rec400`) and optionally `any_player_30_plus_pts` (`-0.773 pts`).
+   - **If `ref_crew_known == 0`**: **Do NOT skip** `home_more_personal_fouls` (outage costs only `-0.125 pts`; M5 still retains `> +2.0 pts` vs `rec400`).
+   - Emit structured warnings whenever a skip triggers so outages are immediately visible in logs.
+2. **Crowd-Brier-Gated Edge Skipping (Deploy ONLY After Logging 2–4 Weeks of Live Results)**:
+   - Low-edge forecasts (`|p - p_rec400| < 0.02`, 13.3% of slate) generated only `0.2%` of total skill points vs `rec400` (`+0.028 pts` avg, §9).
+   - **Hypothesis to test empirically**: Once `GET /results` logs real `(Crowd_Brier - Your_Brier)` over 200+ settled games, evaluate whether skipping `|p_m5 - p_rec400| < tau` (`tau in {0.01, 0.015, 0.02}`) or skipping `both_score_25_q1` on `GP <= 5` (`#28`) improves net leaderboard points against the *actual* crowd.
 
 ---
 
-## 4. Highest-ROI Next Feature & Data Investments (P1–P2)
+## 3. Highest-ROI Next Modeling & Data Investments (P1–P2)
 
-Ranked directly by remaining resolution headroom in our M4/M5 error anatomy (`both_lead_q4`, `any_player_5_plus_3pm`, `both_score_25_q1`, `losing_team_player_25_plus_pts`, `any_player_30_plus_pts`):
-
-1. **Official NBA Pre-Game Injury Report & Confirmed Starting Lineups (P1 — Highest ROI)**:
-   - *Problem*: Historical training uses prior-game DNP status as a noisy proxy for pre-game injury status, while live inference uses ESPN summary `Out`/`Doubtful` flags. This train/serve gap and noisy DNP proxy contributed to `any_player_30_plus_pts` (`+0.066 pts`) and `losing_team_player_25_plus_pts` (`+0.134 pts`) softening in 2026-27 YTD.
-   - *Action*: Archive official hourly NBA Injury Report PDFs/JSONs (`Out` / `Doubtful` / `Questionable` / `Probable` with explicit status probabilities) plus confirmed starting-5 lineups (released ~30 min pre-tip) going forward so training and live inference share identical, high-precision availability inputs.
-2. **Player-Prop Market Lines & Multi-Book Closing Odds (P2 — Highest Structural Edge on Counting Props)**:
-   - *Problem*: Even with V2 player features, single-game player variance dominates `any_player_30_plus_pts`, `any_player_5_plus_3pm`, `two_plus_double_doubles`, and `losing_team_player_25_plus_pts`.
-   - *Action*: Ingest pre-game sportsbook player O/U lines (Points, 3PM, Rebounds, Assists) and consensus spread/total from a multi-book aggregator (e.g., Odds API) to replace/augment single-book ESPN Pickcenter. Market-implied player distributions automatically price late news, rest management, matchup defense, and minutes caps.
-3. **Strict Nested Inner-CV Selection Pipeline (P2 — Methodological Rigor)**:
-   - *Problem*: As candidly disclosed in `#21`/`#24`, Phase 1 architecture/feature ablations compared candidates on the shared 17-fold benchmark.
-   - *Action*: Before the Nov 2026 launch, lock a nested chronological validation protocol: tune hyperparameters and prune features strictly on `2024-25 + 2025-26` (inner folds) and treat `2026-27` (plus each newly completed month) as an untouched outer holdout.
-4. **Early-Season Preseason Projections & `home_win` Cubic Spread Refinement (P2)**:
-   - *Evidence (`#28`)*: Team-box season-boundary carryover (`seb_*`) failed to improve overall 17-fold Brier because offseason roster turnover invalidates prior-year team averages; early-season `GP <= 5` weakness (`q1 -0.04 pts`, `30+pts +0.17 pts`) must be solved via **external preseason player projections + live starting-lineup feeds** and an **early-season (`GP <= 5`) market-only Q1 fallback**, not complex team-box carryover.
-   - *Quick win for M5.1*: Test replacing `home_win`'s multi-knot cubic spline (`+0.0166 pts`) with a single `(market_home_spread / 10.0) ** 3` cubic term (`+0.0282 pts`, 14/17 folds, 3/3 seasons, ECE `0.02025 -> 0.01362` in `#28`).
-5. **Q1 & Q4 Micro-Environment Features (P3)**:
-   - Test coach-specific rotation patterns (e.g., 1st-quarter star sub-out minutes, 4th-quarter stagger timing), altitude/travel timezone shifts, and pace-of-play volatility (high-variance 3PT teams create larger Q4 lead swings for `both_lead_q4`).
+1. **Official NBA Pre-Game Injury Report & Confirmed Starting Lineups (P1)**:
+   - *Rationale*: `features_player.py` currently bridges historical prior-game DNP status and live ESPN `Out`/`Doubtful` flags. Archiving official hourly NBA Injury Reports (`Out`/`Doubtful`/`Questionable`/`Probable` with learned status play probabilities) plus confirmed Starting-5 lineups (~30 min pre-tip) aligns training and serving distributions and directly attacks `any_player_30_plus_pts` (`0.22923`) and `losing_team_player_25_plus_pts` (`0.23514`).
+2. **Multi-Book Closing Odds & Sportsbook Player-Prop O/U Lines (P2)**:
+   - *Rationale*: After M5, the largest remaining raw Brier and resolution gaps sit on `both_score_25_q1` (`0.24244`), `losing_team_player_25_plus_pts` (`0.23514`), `any_player_30_plus_pts` (`0.22923`), `two_plus_double_doubles` (`0.22784`), and `any_player_5_plus_3pm` (`0.22762`).
+   - *Hypothesis*: Adding multi-book consensus spread/total (reducing single-book ESPN outages/noise) and pre-game player O/U lines (Points, 3PM, Rebounds, Assists) provides market-calibrated player ceilings that box-score EWMAs cannot infer after trades, minutes restrictions, or matchup changes.
+3. **Early-Season (`GP <= 5`) Market-Only Q1 Fallback & Preseason Player Projections (P2)**:
+   - *Rationale*: `#28` proved that team-box season-boundary carryover (`seb_*`) does not survive full-season variance/ECE trade-offs because offseason roster turnover invalidates prior-year team averages.
+   - *Hypothesis*: Route `both_score_25_q1` on `min(home_gp, away_gp) <= 5` to a pure market-implied Q1 model (`market_total` + `market_home_spread`, ignoring noisy early-season team Q1 rolling averages), and seed player `rich_state` priors with external preseason projections / summer roster rosters rather than team-level carryover.
+4. **Strict Nested Inner-CV Hyperparameter & Feature Selection Pipeline (P2)**:
+   - *Rationale*: Explicitly resolves the `#21` selection-optimism caveat (§8.3).
+   - *Implementation*: Freeze a nested chronological workflow where all model/calibrator/pruning choices are selected strictly on inner folds (`2024-25 + 2025-26`) and evaluated once on untouched outer holdout seasons (`2026-27` and each subsequent completed competition month).
 
 ---
 
-## 5. Ongoing Season Monitoring & Drift Governance (P3 — Nov 2026 – Apr 2027)
+## 4. Ongoing Season Monitoring & Drift Governance (P3 — Nov 2026 – Apr 2027)
 
-1. **Automated Live-vs-Crowd Scoreboard (`scripts/track_live_results.py` — Recommended Addition)**:
-   - Poll read-only `SportsPredictClient.list_predictions(lobby_id)` and `list_results(lobby_id)` daily after games settle.
-   - Log a persistent append-only ledger (`artifacts/live_results_ledger.parquet` or `.jsonl`, gitignored) tracking per-game and per-prop: submitted `p_int`, actual outcome, `Your_Brier`, implied `Crowd_Brier` (if exposed via leaderboard/results), cumulative monthly leaderboard points, and calibration bias (`mean_pred - obs_rate`).
-2. **Monthly Drift & Rollback Guardrails**:
-   - **Calibration Alarm**: If any prop's rolling 150-game bias exceeds `±0.04` or 10-bin ECE exceeds `0.040`, trigger an audit of base-rate drift (e.g., NBA officiating emphasis changes affecting `fouls` or 3PT volume surges affecting `5+3pm`).
-   - **Feed Health Alarm**: Alert immediately if ESPN spread or total coverage drops below `95%` on an active slate, or if `SportsPredictClient` reports `unrecognized > 0` market questions (guards against competition wording changes).
-   - **Zero-Friction Rollback**: Maintain `--model m5`, `--model m4`, `--model m3`, and `--model m2` in `cli.py` with bit-for-bit regression tests so any live anomaly can roll back in one CLI flag change.
-3. **Pre-Round Re-Simulation**:
-   - At the end of every competition month (Nov, Dec, Jan, Feb, Mar), re-run `scripts/simulate_season.py --cadence weekly` on the updated `season == 2027` dataset to verify M5 continues outperforming M4/M3/M2 on genuinely unseen future games with paired bootstrap CIs.
+1. **Build `scripts/track_live_results.py` (Read-Only API Ledger)**:
+   - Poll `SportsPredictClient.list_predictions(lobby_id)` and `list_results(lobby_id)` daily (read-only `GET`, env-only credentials) and append settled outcomes to a local ledger tracking per-prop `Your_Brier`, crowd benchmark delta, monthly cumulative points, and calibration bias (`mean_pred - actual_rate`).
+2. **Monthly Calibration & Drift Alarms**:
+   - **Bias / ECE Alarm**: Flag any prop whose rolling 150-game bias exceeds `±0.04` or pooled ECE exceeds `0.035` (early warning for NBA rule/whistle shifts on `fouls` or pace/3PT surges on `5+3pm`).
+   - **Feed & Schema Alarm**: Alert immediately if live spread/total coverage drops `< 95%` or `unrecognized > 0` market questions appear in `cmd_submit`.
+   - **Monthly Out-of-Sample Re-Simulation**: After each competition month closes, re-run `scripts/simulate_season.py --cadence weekly` on `season == 2027` to verify M5 sustains positive paired bootstrap CIs over M4/M3/M2 on genuinely unseen games; keep `--model m4` / `m3` / `m2` ready as one-flag rollbacks.
