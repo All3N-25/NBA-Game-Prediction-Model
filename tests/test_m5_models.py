@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 
 from nba_forecast.calibration import CalibrationMethod, ProbabilityCalibrator
+from nba_forecast.cli import _train_prop_predictions
 from nba_forecast.contracts import ALL_PROPS, PropId
+from nba_forecast.eval import AUX_GAME_COLUMNS
 from nba_forecast.models.m4_models import M4_FEATURE_SUBSETS
 from nba_forecast.models.m5_models import (
     M5_FEATURE_SUBSETS,
@@ -189,7 +191,7 @@ def test_m5_home_win_nan_spread_elo_fallback_and_q1_correlation() -> None:
     m = M5PropModel(PropId.HOME_WIN).fit(
         x_df.iloc[:150], y_win[:150], x_df.iloc[150:200], y_win[150:200]
     )
-    assert m._mode == "home_win_spline"
+    assert m._mode == "home_win_cubic"
 
     x_nan = pd.DataFrame(
         {
@@ -235,3 +237,19 @@ def test_m5_zero_future_leakage_on_test_mutation() -> None:
         p_orig = m.predict_proba(x_te)
         p_mut = m.predict_proba(x_te_mut)
         np.testing.assert_allclose(p_orig[:10], p_mut[:10])
+
+
+def test_cli_train_prop_predictions_supports_m5() -> None:
+    x_df, aux_df = _make_synthetic_dataset(260)
+    feat_names = list(x_df.columns)
+    prior_df = pd.concat([x_df.iloc[:240], aux_df.iloc[:240]], axis=1)
+    prior_df["game_date"] = pd.date_range("2025-10-20", periods=240, freq="D")
+    slate_df = x_df.iloc[240:].copy()
+    assert set(AUX_GAME_COLUMNS).issubset(set(prior_df.columns))
+
+    preds = _train_prop_predictions(slate_df, prior_df, feat_names, model_choice="m5")
+    assert set(preds.keys()) == {p.value for p in ALL_PROPS}
+    for prop in ALL_PROPS:
+        vals = preds[prop.value]
+        assert len(vals) == len(slate_df)
+        assert all(isinstance(v, int) and 1 <= v <= 99 for v in vals)

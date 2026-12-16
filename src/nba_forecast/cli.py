@@ -25,6 +25,7 @@ from nba_forecast.inference import (
 from nba_forecast.labels import load_raw_and_build_labels
 from nba_forecast.models.m3_models import M3PropModel
 from nba_forecast.models.m4_models import M4PropModel
+from nba_forecast.models.m5_models import M5PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
 from nba_forecast.sportspredict import (
     SportsPredictClient,
@@ -41,7 +42,8 @@ logger = logging.getLogger(__name__)
 
 PROCESSED_LABELS_PATH = Path("data/processed/games_and_labels.parquet")
 PROCESSED_FEATURES_PATH = Path("data/processed/pregame_features.parquet")
-BACKTEST_REPORT_PATH = Path("artifacts/milestone4_backtest.json")
+BACKTEST_REPORT_PATH = Path("artifacts/milestone5_backtest.json")
+M4_BACKTEST_REPORT_PATH = Path("artifacts/milestone4_backtest.json")
 M3_BACKTEST_REPORT_PATH = Path("artifacts/milestone3_backtest.json")
 M2_BACKTEST_REPORT_PATH = Path("artifacts/milestone2_backtest.json")
 M1_BACKTEST_REPORT_PATH = Path("artifacts/milestone1_backtest.json")
@@ -176,7 +178,7 @@ def _train_prop_predictions(
     prior_df: pd.DataFrame,
     feature_names: list[str],
     *,
-    model_choice: str = "m4",
+    model_choice: str = "m5",
 ) -> dict[str, list[int]]:
     train_df, cal_df = split_train_cal_by_date(prior_df, cal_window_games=400)
     aux_cols = [c for c in AUX_GAME_COLUMNS if c in prior_df.columns]
@@ -192,7 +194,12 @@ def _train_prop_predictions(
                 cal_df[col].to_numpy(dtype=int),
             )
         else:
-            model = M3PropModel(prop) if model_choice == "m3" else M4PropModel(prop)
+            if model_choice == "m3":
+                model = M3PropModel(prop)
+            elif model_choice == "m4":
+                model = M4PropModel(prop)
+            else:
+                model = M5PropModel(prop)
             if aux_cols:
                 model.fit_with_aux(
                     train_df[feature_names],
@@ -213,7 +220,7 @@ def _train_prop_predictions(
     return preds_by_prop
 
 
-def cmd_dry_run_submit(model_choice: str = "m4") -> int:
+def cmd_dry_run_submit(model_choice: str = "m5") -> int:
     """Train on prior games, forecast latest slate, and run DryRunSubmissionClient twice."""
     games_df, features_df, feature_names = _load_processed()
     merged = (
@@ -255,7 +262,7 @@ def cmd_submit(
     mode: str,
     raw_dir: Path = Path("data/raw"),
     *,
-    model_choice: str = "m4",
+    model_choice: str = "m5",
     within_hours: float | None = None,
 ) -> int:
     """Discover open SportsPredict matches, build upcoming features, and reconcile."""
@@ -406,10 +413,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("build-dataset")
     sub.add_parser("backtest")
     dry_p = sub.add_parser("dry-run-submit")
-    dry_p.add_argument("--model", choices=["m4", "m3", "m2"], default="m4")
+    dry_p.add_argument("--model", choices=["m5", "m4", "m3", "m2"], default="m5")
     submit_p = sub.add_parser("submit")
     submit_p.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
-    submit_p.add_argument("--model", choices=["m4", "m3", "m2"], default="m4")
+    submit_p.add_argument("--model", choices=["m5", "m4", "m3", "m2"], default="m5")
     submit_p.add_argument(
         "--within-hours",
         type=float,

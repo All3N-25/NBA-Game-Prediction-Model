@@ -35,6 +35,7 @@ from nba_forecast.eval import (
 from nba_forecast.models.baselines import ClimatologyModel
 from nba_forecast.models.m3_models import M3PropModel
 from nba_forecast.models.m4_models import M4PropModel
+from nba_forecast.models.m5_models import M5PropModel
 from nba_forecast.models.prop_models import PropSpecificEnsembleModel
 
 
@@ -204,6 +205,9 @@ def _fit_and_predict_model(
     elif model_name == "m4_prop_model":
         model = M4PropModel(prop_id=prop_idx_enum)
         model.fit_with_aux(x_tr, y_tr, x_ca, y_ca, aux_train=aux_tr, aux_cal=aux_ca)
+    elif model_name == "m5_prop_model":
+        model = M5PropModel(prop_id=prop_idx_enum)
+        model.fit_with_aux(x_tr, y_tr, x_ca, y_ca, aux_train=aux_tr, aux_cal=aux_ca)
     else:
         raise ValueError(f"Unknown model: {model_name}")
 
@@ -242,6 +246,7 @@ def simulate_season_slice(
         "m2_prop_ensemble",
         "m3_prop_model",
         "m4_prop_model",
+        "m5_prop_model",
     ]
 
     eval_indices = np.concatenate([w.eval_idx for w in windows])
@@ -347,10 +352,19 @@ def simulate_season_slice(
 
         m_briers = {m: float(per_game_sq_err[m][m_mask].mean()) for m in model_names}
         cum_m4 = float(per_game_sq_err["m4_prop_model"][cum_mask].mean())
+        cum_m5 = float(per_game_sq_err["m5_prop_model"][cum_mask].mean())
         m4_eces = [
             compute_ece(
                 eval_meta[p.value].to_numpy(dtype=np.float64)[m_mask],
                 preds_int["m4_prop_model"][p.value][m_mask].astype(np.float64) / 100.0,
+                n_bins=10,
+            )
+            for p in ALL_PROPS
+        ]
+        m5_eces = [
+            compute_ece(
+                eval_meta[p.value].to_numpy(dtype=np.float64)[m_mask],
+                preds_int["m5_prop_model"][p.value][m_mask].astype(np.float64) / 100.0,
                 n_bins=10,
             )
             for p in ALL_PROPS
@@ -365,8 +379,11 @@ def simulate_season_slice(
                 "brier_m2": round(m_briers["m2_prop_ensemble"], 6),
                 "brier_m3": round(m_briers["m3_prop_model"], 6),
                 "brier_m4": round(m_briers["m4_prop_model"], 6),
+                "brier_m5": round(m_briers["m5_prop_model"], 6),
                 "m4_ece_10": round(float(np.mean(m4_eces)), 6),
+                "m5_ece_10": round(float(np.mean(m5_eces)), 6),
                 "m4_cum_brier": round(cum_m4, 6),
+                "m5_cum_brier": round(cum_m5, 6),
                 "m4_vs_rec400_pts": round(
                     (m_briers["recent_400_clim"] - m_briers["m4_prop_model"]) * 100.0, 4
                 ),
@@ -376,8 +393,24 @@ def simulate_season_slice(
                 "m4_vs_m3_pts": round(
                     (m_briers["m3_prop_model"] - m_briers["m4_prop_model"]) * 100.0, 4
                 ),
+                "m5_vs_m4_pts": round(
+                    (m_briers["m4_prop_model"] - m_briers["m5_prop_model"]) * 100.0, 4
+                ),
+                "m5_vs_m3_pts": round(
+                    (m_briers["m3_prop_model"] - m_briers["m5_prop_model"]) * 100.0, 4
+                ),
+                "m5_vs_rec400_pts": round(
+                    (m_briers["recent_400_clim"] - m_briers["m5_prop_model"]) * 100.0, 4
+                ),
                 "m4_total_pts_vs_rec400": round(
                     (m_briers["recent_400_clim"] - m_briers["m4_prop_model"])
+                    * 100.0
+                    * n_m
+                    * len(ALL_PROPS),
+                    2,
+                ),
+                "m5_total_pts_vs_rec400": round(
+                    (m_briers["recent_400_clim"] - m_briers["m5_prop_model"])
                     * 100.0
                     * n_m
                     * len(ALL_PROPS),
@@ -392,6 +425,11 @@ def simulate_season_slice(
         ("m3_vs_m2", "m2_prop_ensemble", "m3_prop_model"),
         ("m4_vs_m2", "m2_prop_ensemble", "m4_prop_model"),
         ("m4_vs_m3", "m3_prop_model", "m4_prop_model"),
+        ("m5_vs_m4", "m4_prop_model", "m5_prop_model"),
+        ("m5_vs_m3", "m3_prop_model", "m5_prop_model"),
+        ("m5_vs_m2", "m2_prop_ensemble", "m5_prop_model"),
+        ("m5_vs_rec400", "recent_400_clim", "m5_prop_model"),
+        ("m5_vs_clim", "climatology", "m5_prop_model"),
         ("m4_vs_rec400", "recent_400_clim", "m4_prop_model"),
         ("m4_vs_clim", "climatology", "m4_prop_model"),
         ("m3_vs_rec400", "recent_400_clim", "m3_prop_model"),
@@ -407,12 +445,33 @@ def simulate_season_slice(
         )
 
     paired_per_prop: dict[str, dict[str, Any]] = {
+        "m5_vs_m4": {},
+        "m5_vs_m3": {},
+        "m5_vs_rec400": {},
         "m4_vs_m3": {},
         "m4_vs_m2": {},
         "m4_vs_rec400": {},
     }
     for p_i, prop in enumerate(ALL_PROPS):
         col = prop.value
+        paired_per_prop["m5_vs_m4"][col] = paired_bootstrap_skill_ci(
+            per_game_sq_err["m4_prop_model"][:, p_i],
+            per_game_sq_err["m5_prop_model"][:, p_i],
+            n_boot=n_boot,
+            seed=400 + p_i,
+        )
+        paired_per_prop["m5_vs_m3"][col] = paired_bootstrap_skill_ci(
+            per_game_sq_err["m3_prop_model"][:, p_i],
+            per_game_sq_err["m5_prop_model"][:, p_i],
+            n_boot=n_boot,
+            seed=500 + p_i,
+        )
+        paired_per_prop["m5_vs_rec400"][col] = paired_bootstrap_skill_ci(
+            per_game_sq_err["recent_400_clim"][:, p_i],
+            per_game_sq_err["m5_prop_model"][:, p_i],
+            n_boot=n_boot,
+            seed=600 + p_i,
+        )
         paired_per_prop["m4_vs_m3"][col] = paired_bootstrap_skill_ci(
             per_game_sq_err["m3_prop_model"][:, p_i],
             per_game_sq_err["m4_prop_model"][:, p_i],
@@ -529,6 +588,7 @@ def _print_slice_summary(title: str, sl: dict[str, Any]) -> None:
         "m2_prop_ensemble",
         "m3_prop_model",
         "m4_prop_model",
+        "m5_prop_model",
     )
     for mname in ordered_models:
         ov = sl["models"][mname]["overall"]
@@ -538,20 +598,20 @@ def _print_slice_summary(title: str, sl: dict[str, Any]) -> None:
             f"vs_rec400={ov['mean_skill_pts_vs_rec400']:+.4f}pts"
         )
     print("  Paired per-game bootstrap 95% CIs (positive = candidate beats baseline):")
-    for key in ("m3_vs_m2", "m4_vs_m2", "m4_vs_m3", "m4_vs_rec400"):
+    for key in ("m3_vs_m2", "m4_vs_m3", "m5_vs_m4", "m5_vs_m3", "m5_vs_m2", "m5_vs_rec400"):
         c = sl["paired_bootstrap_overall"][key]
         print(
             f"    {key:14s}: {c['mean_diff_pts']:+.4f} pts "
             f"[{c['ci95_low_pts']:+.4f}, {c['ci95_high_pts']:+.4f}] "
             f"p_le_0={c['p_boot_le_zero']:.4f} sig95={c['significant_95']}"
         )
-    print("  Monthly progression (M4 vs M3 / M2 / REC400):")
+    print("  Monthly progression (M5 vs M4 / M3 / M2 / REC400):")
     for row in sl["monthly_progression"]:
         print(
             f"    {row['month']} (n={row['n_games']:3d}): "
             f"REC400={row['brier_recent_400_clim']:.5f} M2={row['brier_m2']:.5f} "
-            f"M3={row['brier_m3']:.5f} M4={row['brier_m4']:.5f} "
-            f"ECE={row['m4_ece_10']:.5f} M4-vs-M3={row['m4_vs_m3_pts']:+.3f}pts"
+            f"M3={row['brier_m3']:.5f} M4={row['brier_m4']:.5f} M5={row['brier_m5']:.5f} "
+            f"ECE={row['m5_ece_10']:.5f} M5-vs-M4={row['m5_vs_m4_pts']:+.3f}pts"
         )
 
 

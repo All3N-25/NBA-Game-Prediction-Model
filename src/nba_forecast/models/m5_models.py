@@ -1,4 +1,4 @@
-"""Milestone 5 prop-specific models with Brier-optimal calibration & distributional modeling."""
+"""Milestone 5 prop-specific models with combined team+player features & Brier calibration."""
 
 from __future__ import annotations
 
@@ -27,29 +27,149 @@ from nba_forecast.models.prop_models import PROP_FEATURE_SUBSETS
 
 logger = logging.getLogger(__name__)
 
-# Pruned / de-collinearized feature subsets for M5 (preserving M4 subsets intact elsewhere)
-M5_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = dict(M4_FEATURE_SUBSETS)
-M5_FEATURE_SUBSETS[PropId.TWO_PLUS_DOUBLE_DOUBLES] = M4_FEATURE_SUBSETS[
-    PropId.TWO_PLUS_DOUBLE_DOUBLES
-] + (
-    "dnp_pb_2plus_dd",
-    "dnp_sum_p_dd",
-)
-M5_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS] = tuple(
-    c
-    for c in M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_30_PLUS_PTS]
-    if c not in {"pb_prob_any_30_pts", "home_is_b2b", "away_is_b2b"}
-)
-M5_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM] = tuple(
-    c
-    for c in M4_FEATURE_SUBSETS[PropId.ANY_PLAYER_5_PLUS_3PM]
-    if c not in {"pb_prob_any_5_3pm", "top2_3pa_sum"}
-)
-M5_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS] = tuple(
-    c
-    for c in M4_FEATURE_SUBSETS[PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS]
-    if c != "pb_expected_losing_25"
-)
+# Winning team/game-flow/rotation additions (feat-team c5ea974)
+_M5_TEAM_ADDITIONS: dict[PropId, tuple[str, ...]] = {
+    PropId.BOTH_SCORE_25_Q1: (
+        "gp_blend_home_q1",
+        "gp_blend_away_q1",
+        "gp_blend_q1_both_25",
+        "exp_home_pts_ewm25",
+        "exp_away_pts_ewm25",
+        "home_off_rtg_ewm25",
+        "away_off_rtg_ewm25",
+        "home_def_rtg_ewm25",
+        "away_def_rtg_ewm25",
+        "home_pace_proxy_ewm25",
+        "away_pace_proxy_ewm25",
+        "sum_pace_ewm25",
+    ),
+    PropId.BOTH_LEAD_Q4: (
+        "market_spread_gauss_pdf",
+        "bb_q4_both_lead_prob_tot",
+        "sum_q3_close_5_ewm60",
+        "sum_q3_close_8_ewm60",
+    ),
+    PropId.HOME_BENCH_OUTSCORES_AWAY: (
+        "home_bench_pts_share_ewm25",
+        "away_bench_pts_share_ewm25",
+        "diff_bench_pts_share_ewm25",
+        "market_exp_home_bench",
+        "market_exp_away_bench",
+        "market_exp_bench_diff",
+        "spread_x_bench_share_diff",
+        "spread_x_bench_usage_diff",
+        "diff_bench_usage_share_ewm25",
+        "diff_bench_fga_share_ewm25",
+        "diff_bench_usage_share_ewm10",
+        "market_exp_bench_usage_diff",
+        "adj_bench_exp_diff",
+    ),
+    PropId.HOME_MORE_TURNOVERS: (
+        "diff_fast_break_matchup_ewm25",
+        "diff_unforced_tov_ewm25",
+        "diff_unforced_tov_ewm60",
+    ),
+    PropId.HOME_MORE_PERSONAL_FOULS: (
+        "diff_blocks_ewm25",
+        "home_starter_foul_share_ewm25",
+        "away_starter_foul_share_ewm25",
+        "exp_foul_diff_ewm25",
+        "exp_foul_diff_ewm60",
+    ),
+    PropId.TWO_PLUS_DOUBLE_DOUBLES: ("sum_is_b2b",),
+    PropId.ANY_PLAYER_30_PLUS_PTS: (
+        "sum_efg_pct_ewm60",
+        "sum_opp_efg_pct_ewm60",
+        "exp_home_starter_pts_ewm25",
+        "exp_away_starter_pts_ewm25",
+    ),
+    PropId.ANY_PLAYER_5_PLUS_3PM: (
+        "sum_pace_x_fg3a_rate_ewm25",
+        "sum_opp_fg3_pct_ewm60",
+        "adj_fg3m_exp_h",
+        "adj_fg3m_exp_a",
+        "adj_fg3m_exp_sum",
+    ),
+    PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS: (
+        "exp_home_starter_pts_ewm25",
+        "exp_away_starter_pts_ewm25",
+    ),
+}
+
+# Winning V2 player/lineup/starter-promotion/matchup additions (feat-player 6b26adb)
+_M5_PLAYER_ADDITIONS: dict[PropId, tuple[str, ...]] = {
+    PropId.HOME_BENCH_OUTSCORES_AWAY: (
+        "v2_promo_bench_diff",
+        "v2_promo_bench_min_diff",
+        "v2_diff_bench_top1_pts",
+        "v2_bench_top2_pts_diff",
+        "v2_diff_bench_depth_cnt",
+        "v2_diff_opp_bench_allowed",
+        "v2_implied_bench_pts_diff",
+    ),
+    PropId.HOME_MORE_TURNOVERS: (
+        "v2_proj_home_stl",
+        "v2_proj_away_stl",
+        "v2_proj_stl_diff",
+        "v2_proj_tov_diff",
+        "v2_proj_stl_fast_diff",
+    ),
+    PropId.HOME_MORE_PERSONAL_FOULS: (
+        "v2_proj_fta_diff",
+        "v2_proj_2pa_diff",
+        "v2_proj_fta_rate_diff",
+        "v2_proj_oreb_diff",
+    ),
+    PropId.TWO_PLUS_DOUBLE_DOUBLES: (
+        "v2_top1_p_dd",
+        "v2_top2_p_dd",
+        "v2_top3_p_dd",
+    ),
+    PropId.ANY_PLAYER_30_PLUS_PTS: (
+        "v2_top1_pts_share_max",
+        "v2_top1_pts_share_sum",
+        "v2_opp_max_pts_allowed_sum",
+        "v2_n_20ppg_avail",
+    ),
+    PropId.ANY_PLAYER_5_PLUS_3PM: (
+        "v2_opp_3pm_allowed_sum",
+        "v2_opp_has_5_3pm_allowed_sum",
+        "v2_eb_pb_any_5_3pm_logit",
+        "v2_top1_3pa_max",
+    ),
+    PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS: (
+        "v2_exp_loser_has_25_combo",
+        "v2_eb_pb_losing_25_logit",
+    ),
+}
+
+# De-collinearized removals on legacy M4 player subsets (preserving M4_FEATURE_SUBSETS untouched)
+_M5_PRUNED_DROPS: dict[PropId, frozenset[str]] = {
+    PropId.ANY_PLAYER_30_PLUS_PTS: frozenset(
+        {"pb_prob_any_30_pts", "home_is_b2b", "away_is_b2b"}
+    ),
+    PropId.ANY_PLAYER_5_PLUS_3PM: frozenset({"pb_prob_any_5_3pm", "top2_3pa_sum"}),
+    PropId.LOSING_TEAM_PLAYER_25_PLUS_PTS: frozenset({"pb_expected_losing_25"}),
+}
+
+
+def _build_m5_feature_subsets() -> dict[PropId, tuple[str, ...]]:
+    subsets: dict[PropId, tuple[str, ...]] = {}
+    for prop, base_cols in M4_FEATURE_SUBSETS.items():
+        drops = _M5_PRUNED_DROPS.get(prop, frozenset())
+        cols = [c for c in base_cols if c not in drops]
+        if prop == PropId.TWO_PLUS_DOUBLE_DOUBLES:
+            for extra_dd in ("dnp_pb_2plus_dd", "dnp_sum_p_dd"):
+                if extra_dd not in cols:
+                    cols.append(extra_dd)
+        for extra in _M5_TEAM_ADDITIONS.get(prop, ()) + _M5_PLAYER_ADDITIONS.get(prop, ()):
+            if extra not in cols:
+                cols.append(extra)
+        subsets[prop] = tuple(cols)
+    return subsets
+
+
+M5_FEATURE_SUBSETS: dict[PropId, tuple[str, ...]] = _build_m5_feature_subsets()
 
 # Per-prop continuous margin hyperparameters: (ridge_alpha, student_t_df, w_lgbm_reg, hetero_col)
 _M5_MARGIN_CONFIG: dict[PropId, tuple[float, float | None, float, str | None]] = {
@@ -74,6 +194,18 @@ def _chronological_oof_blocks(
         if val_start >= min_train and val_end > val_start:
             blocks.append((val_start, val_end))
     return blocks
+
+
+def _resolve_home_spread_cubic_frame(x: pd.DataFrame) -> pd.DataFrame:
+    """Resolve spread with Elo fallback and add a single cubic tail-curvature term."""
+    sp = _resolve_home_spread_frame(x)["market_home_spread"]
+    return pd.DataFrame(
+        {
+            "market_home_spread": sp,
+            "market_home_spread_cubic": (sp / 10.0) ** 3,
+        },
+        index=x.index,
+    )
 
 
 def _make_spread_spline_lr(
@@ -108,14 +240,14 @@ def _make_bench_lgbm_reg(random_state: int, n_jobs: int = 1) -> LGBMRegressor:
 
 
 class M5PropModel:
-    """Milestone 5 per-prop probability model.
+    """Milestone 5 per-prop probability model combining team+player features & M5 architectures.
 
     Key upgrades over M4 (all strictly causal inside each chronological fold):
-    - ``HOME_WIN``: 50/50 blend of linear + cubic-spline logistic regression on resolved
-      market spread (with Elo fallback), capturing tail curvature and lowering ECE.
-    - ``BOTH_LEAD_Q4``: 50/50 blend of de-shrunk ``LR(alpha=10)`` on Q4 features and
-      quadratic-spline ``LR(alpha=20)`` on ``market_abs_spread``, fixing severe
-      under-dispersion.
+    - ``HOME_WIN``: Cubic-spread logistic regression ``(spread, (spread/10)^3)`` with
+      Elo fallback, capturing tail curvature with 2 parameters and slashing ECE.
+    - ``BOTH_LEAD_Q4``: 75% de-shrunk ``LR(alpha=10)`` on M4 + team Q4 features
+      (including Brownian-bridge closeness) + 25% quadratic-spline ``LR(alpha=20)``
+      on ``market_abs_spread``.
     - ``BOTH_SCORE_25_Q1``: Exact Bivariate Normal CDF using causally estimated Q1
       residual correlation ``rho`` (capturing shared pace/whistle covariance), calibrated
       with Brier-optimal regularized ``brier_platt`` and blended 75/25 with calibrated
@@ -128,7 +260,7 @@ class M5PropModel:
     - 4 player-counting props (``TWO_PLUS_DOUBLE_DOUBLES``, ``ANY_PLAYER_30_PLUS_PTS``,
       ``ANY_PLAYER_5_PLUS_3PM``, ``LOSING_TEAM_PLAYER_25_PLUS_PTS``): 75% LR + 25%
       shallow LGBM with single post-blend Brier-optimal regularized calibration
-      (``brier_platt`` default; ``beta`` optional) and de-collinearized feature subsets.
+      (``beta`` default; ``brier_platt`` optional) and de-collinearized combined subsets.
     """
 
     name = "m5_prop_model"
@@ -138,7 +270,7 @@ class M5PropModel:
         prop_id: PropId,
         random_state: int = 42,
         *,
-        player_cal_method: CalibrationMethod = "brier_platt",
+        player_cal_method: CalibrationMethod = "beta",
         cal_reg_strength: float = 5.0,
         n_jobs: int = 1,
     ) -> None:
@@ -200,9 +332,9 @@ class M5PropModel:
         x_full = pd.concat([x_train, x_cal], ignore_index=True)
         y_full = np.concatenate([y_train, y_cal])
 
-        # 1. HOME_WIN: Linear + cubic-spline spread logistic blend
+        # 1. HOME_WIN: Cubic-spread logistic regression with Elo fallback
         if self.prop_id == PropId.HOME_WIN and "market_home_spread" in x_train.columns:
-            spread_full = _resolve_home_spread_frame(x_full)
+            spread_full = _resolve_home_spread_cubic_frame(x_full)
             vals = spread_full["market_home_spread"].to_numpy(dtype=np.float64)
             mask = np.isfinite(vals)
             if (
@@ -210,7 +342,7 @@ class M5PropModel:
                 and float(np.std(vals[mask])) > 1e-9
                 and len(np.unique(y_full[mask])) >= 2
             ):
-                self._mode = "home_win_spline"
+                self._mode = "home_win_cubic"
                 self._use_home_spread_guard = True
                 self._cols = ["market_home_spread"]
                 self._lr = Pipeline(
@@ -219,12 +351,9 @@ class M5PropModel:
                         ("clf", LogisticRegression(alpha=1.0, max_iter=1000, solver="lbfgs")),
                     ]
                 ).fit(spread_full.iloc[mask], y_full[mask])
-                self._spline_lr = _make_spread_spline_lr(
-                    n_knots=5, degree=3, alpha=20.0
-                ).fit(spread_full.iloc[mask], y_full[mask])
                 return self
 
-        # 2. BOTH_LEAD_Q4: De-shrunk LR(alpha=10) + quadratic spline on market_abs_spread
+        # 2. BOTH_LEAD_Q4: 75% de-shrunk LR(alpha=10) + 25% quadratic spline on market_abs_spread
         if self.prop_id == PropId.BOTH_LEAD_Q4:
             self._mode = "q4_spline_blend"
             wanted = M5_FEATURE_SUBSETS[PropId.BOTH_LEAD_Q4]
@@ -535,23 +664,19 @@ class M5PropModel:
         return np.clip(probs, 1e-6, 1.0 - 1e-6)
 
     def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
-        if self._mode == "home_win_spline" and self._lr is not None:
-            x_in = _resolve_home_spread_frame(x)
+        if self._mode == "home_win_cubic" and self._lr is not None:
+            x_in = _resolve_home_spread_cubic_frame(x)
             if x_in["market_home_spread"].isna().any():
                 logger.warning(
                     "NaN remains in market_home_spread after Elo fallback during HOME_WIN"
                 )
-            p_lr = self._lr.predict_proba(x_in)[:, 1]
-            if self._spline_lr is not None:
-                p_sp = self._spline_lr.predict_proba(x_in)[:, 1]
-                return np.clip(0.5 * p_lr + 0.5 * p_sp, 0.01, 0.99)
-            return np.clip(p_lr, 0.01, 0.99)
+            return np.clip(self._lr.predict_proba(x_in)[:, 1], 0.01, 0.99)
 
         if self._mode == "q4_spline_blend" and self._lr is not None:
             p_lr = self._lr.predict_proba(x[self._cols])[:, 1]
             if self._spline_lr is not None and "market_abs_spread" in x.columns:
                 p_sp = self._spline_lr.predict_proba(x[["market_abs_spread"]])[:, 1]
-                return np.clip(0.5 * p_lr + 0.5 * p_sp, 0.01, 0.99)
+                return np.clip(0.75 * p_lr + 0.25 * p_sp, 0.01, 0.99)
             return np.clip(p_lr, 0.01, 0.99)
 
         if self._mode == "margin_distributional" and self._reg_a is not None:

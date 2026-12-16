@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-15T09:19:16Z",
-  "total_elapsed_seconds": 80.52,
+  "generated_at_utc": "2026-12-16T15:03:01Z",
+  "total_elapsed_seconds": 119.73,
   "protocol": {
     "cadence": "weekly",
     "cal_window_games": 400,
@@ -17,7 +17,7 @@
     "date_max": "2026-04-12",
     "n_games": 1230,
     "n_predictions": 12300,
-    "elapsed_seconds": 59.02,
+    "elapsed_seconds": 87.98,
     "refit_schedule_sample": [
       {
         "window": "2025-W43",
@@ -580,6 +580,111 @@
             "skill_pts_vs_rec400": 1.1265
           }
         }
+      },
+      "m5_prop_model": {
+        "overall": {
+          "mean_brier_int": 0.225046,
+          "mean_ece_10": 0.028898,
+          "mean_skill_pts_vs_clim": 1.9394,
+          "mean_skill_pts_vs_rec400": 1.8605,
+          "total_points_vs_clim": 23854.13,
+          "total_points_vs_rec400": 22883.66,
+          "n_games": 1230,
+          "n_predictions": 12300,
+          "n_errors": 0
+        },
+        "per_prop": {
+          "home_win": {
+            "n_games": 1230,
+            "base_rate": 0.55447,
+            "mean_pred": 0.54688,
+            "brier_int": 0.194429,
+            "ece_10": 0.029187,
+            "skill_pts_vs_clim": 5.2624,
+            "skill_pts_vs_rec400": 5.3522
+          },
+          "two_plus_double_doubles": {
+            "n_games": 1230,
+            "base_rate": 0.48374,
+            "mean_pred": 0.50542,
+            "brier_int": 0.232963,
+            "ece_10": 0.045358,
+            "skill_pts_vs_clim": 2.4749,
+            "skill_pts_vs_rec400": 1.8983
+          },
+          "home_bench_outscores_away": {
+            "n_games": 1230,
+            "base_rate": 0.50407,
+            "mean_pred": 0.50507,
+            "brier_int": 0.232986,
+            "ece_10": 0.046992,
+            "skill_pts_vs_clim": 1.7076,
+            "skill_pts_vs_rec400": 1.7514
+          },
+          "home_more_turnovers": {
+            "n_games": 1230,
+            "base_rate": 0.44553,
+            "mean_pred": 0.45172,
+            "brier_int": 0.222071,
+            "ece_10": 0.033967,
+            "skill_pts_vs_clim": 2.5019,
+            "skill_pts_vs_rec400": 2.6535
+          },
+          "home_more_personal_fouls": {
+            "n_games": 1230,
+            "base_rate": 0.4252,
+            "mean_pred": 0.4307,
+            "brier_int": 0.222293,
+            "ece_10": 0.014163,
+            "skill_pts_vs_clim": 2.2911,
+            "skill_pts_vs_rec400": 2.2776
+          },
+          "both_lead_q4": {
+            "n_games": 1230,
+            "base_rate": 0.30732,
+            "mean_pred": 0.30578,
+            "brier_int": 0.207382,
+            "ece_10": 0.011715,
+            "skill_pts_vs_clim": 0.5652,
+            "skill_pts_vs_rec400": 0.5519
+          },
+          "both_score_25_q1": {
+            "n_games": 1230,
+            "base_rate": 0.53821,
+            "mean_pred": 0.53168,
+            "brier_int": 0.244446,
+            "ece_10": 0.025244,
+            "skill_pts_vs_clim": 0.559,
+            "skill_pts_vs_rec400": 0.4964
+          },
+          "any_player_30_plus_pts": {
+            "n_games": 1230,
+            "base_rate": 0.56911,
+            "mean_pred": 0.57131,
+            "brier_int": 0.230983,
+            "ece_10": 0.029114,
+            "skill_pts_vs_clim": 1.4981,
+            "skill_pts_vs_rec400": 1.4168
+          },
+          "any_player_5_plus_3pm": {
+            "n_games": 1230,
+            "base_rate": 0.61138,
+            "mean_pred": 0.61498,
+            "brier_int": 0.22799,
+            "ece_10": 0.024195,
+            "skill_pts_vs_clim": 0.9799,
+            "skill_pts_vs_rec400": 0.989
+          },
+          "losing_team_player_25_plus_pts": {
+            "n_games": 1230,
+            "base_rate": 0.53577,
+            "mean_pred": 0.5418,
+            "brier_int": 0.234917,
+            "ece_10": 0.029041,
+            "skill_pts_vs_clim": 1.5535,
+            "skill_pts_vs_rec400": 1.2175
+          }
+        }
       }
     },
     "monthly_progression": [
@@ -592,12 +697,19 @@
         "brier_m2": 0.24013,
         "brier_m3": 0.236309,
         "brier_m4": 0.235201,
+        "brier_m5": 0.233343,
         "m4_ece_10": 0.09765,
+        "m5_ece_10": 0.091475,
         "m4_cum_brier": 0.235201,
+        "m5_cum_brier": 0.233343,
         "m4_vs_rec400_pts": 0.9365,
         "m4_vs_m2_pts": 0.4929,
         "m4_vs_m3_pts": 0.1108,
-        "m4_total_pts_vs_rec400": 749.2
+        "m5_vs_m4_pts": 0.1858,
+        "m5_vs_m3_pts": 0.2966,
+        "m5_vs_rec400_pts": 1.1223,
+        "m4_total_pts_vs_rec400": 749.2,
+        "m5_total_pts_vs_rec400": 897.86
       },
       {
         "month": "2025-11",
@@ -608,12 +720,19 @@
         "brier_m2": 0.226953,
         "brier_m3": 0.225596,
         "brier_m4": 0.223814,
+        "brier_m5": 0.222446,
         "m4_ece_10": 0.051575,
+        "m5_ece_10": 0.055447,
         "m4_cum_brier": 0.226861,
+        "m5_cum_brier": 0.225362,
         "m4_vs_rec400_pts": 1.9494,
         "m4_vs_m2_pts": 0.3139,
         "m4_vs_m3_pts": 0.1783,
-        "m4_total_pts_vs_rec400": 4269.18
+        "m5_vs_m4_pts": 0.1367,
+        "m5_vs_m3_pts": 0.315,
+        "m5_vs_rec400_pts": 2.0861,
+        "m4_total_pts_vs_rec400": 4269.18,
+        "m5_total_pts_vs_rec400": 4568.66
       },
       {
         "month": "2025-12",
@@ -624,12 +743,19 @@
         "brier_m2": 0.232413,
         "brier_m3": 0.231529,
         "brier_m4": 0.230066,
+        "brier_m5": 0.228061,
         "m4_ece_10": 0.062812,
+        "m5_ece_10": 0.064721,
         "m4_cum_brier": 0.228134,
+        "m5_cum_brier": 0.226434,
         "m4_vs_rec400_pts": 1.3008,
         "m4_vs_m2_pts": 0.2347,
         "m4_vs_m3_pts": 0.1463,
-        "m4_total_pts_vs_rec400": 2562.67
+        "m5_vs_m4_pts": 0.2004,
+        "m5_vs_m3_pts": 0.3468,
+        "m5_vs_rec400_pts": 1.5013,
+        "m4_total_pts_vs_rec400": 2562.67,
+        "m5_total_pts_vs_rec400": 2957.55
       },
       {
         "month": "2026-01",
@@ -640,12 +766,19 @@
         "brier_m2": 0.233468,
         "brier_m3": 0.231395,
         "brier_m4": 0.23076,
+        "brier_m5": 0.229271,
         "m4_ece_10": 0.058717,
+        "m5_ece_10": 0.059953,
         "m4_cum_brier": 0.228973,
+        "m5_cum_brier": 0.227341,
         "m4_vs_rec400_pts": 1.3857,
         "m4_vs_m2_pts": 0.2708,
         "m4_vs_m3_pts": 0.0635,
-        "m4_total_pts_vs_rec400": 3228.76
+        "m5_vs_m4_pts": 0.1489,
+        "m5_vs_m3_pts": 0.2124,
+        "m5_vs_rec400_pts": 1.5346,
+        "m4_total_pts_vs_rec400": 3228.76,
+        "m5_total_pts_vs_rec400": 3575.64
       },
       {
         "month": "2026-02",
@@ -656,12 +789,19 @@
         "brier_m2": 0.231803,
         "brier_m3": 0.229393,
         "brier_m4": 0.227616,
+        "brier_m5": 0.226389,
         "m4_ece_10": 0.072916,
+        "m5_ece_10": 0.072753,
         "m4_cum_brier": 0.228721,
+        "m5_cum_brier": 0.227164,
         "m4_vs_rec400_pts": 2.1541,
         "m4_vs_m2_pts": 0.4187,
         "m4_vs_m3_pts": 0.1777,
-        "m4_total_pts_vs_rec400": 3575.84
+        "m5_vs_m4_pts": 0.1227,
+        "m5_vs_m3_pts": 0.3004,
+        "m5_vs_rec400_pts": 2.2768,
+        "m4_total_pts_vs_rec400": 3575.84,
+        "m5_total_pts_vs_rec400": 3779.47
       },
       {
         "month": "2026-03",
@@ -672,12 +812,19 @@
         "brier_m2": 0.224429,
         "brier_m3": 0.222395,
         "brier_m4": 0.221842,
+        "brier_m5": 0.220674,
         "m4_ece_10": 0.049335,
+        "m5_ece_10": 0.057017,
         "m4_cum_brier": 0.227272,
+        "m5_cum_brier": 0.225796,
         "m4_vs_rec400_pts": 2.0391,
         "m4_vs_m2_pts": 0.2587,
         "m4_vs_m3_pts": 0.0552,
-        "m4_total_pts_vs_rec400": 4873.56
+        "m5_vs_m4_pts": 0.1168,
+        "m5_vs_m3_pts": 0.1721,
+        "m5_vs_rec400_pts": 2.156,
+        "m4_total_pts_vs_rec400": 4873.56,
+        "m5_total_pts_vs_rec400": 5152.76
       },
       {
         "month": "2026-04",
@@ -688,12 +835,19 @@
         "brier_m2": 0.22022,
         "brier_m3": 0.220365,
         "brier_m4": 0.218569,
+        "brier_m5": 0.216181,
         "m4_ece_10": 0.088417,
+        "m5_ece_10": 0.087729,
         "m4_cum_brier": 0.226592,
+        "m5_cum_brier": 0.225046,
         "m4_vs_rec400_pts": 1.7945,
         "m4_vs_m2_pts": 0.1651,
         "m4_vs_m3_pts": 0.1796,
-        "m4_total_pts_vs_rec400": 1722.76
+        "m5_vs_m4_pts": 0.2388,
+        "m5_vs_m3_pts": 0.4184,
+        "m5_vs_rec400_pts": 2.0333,
+        "m4_total_pts_vs_rec400": 1722.76,
+        "m5_total_pts_vs_rec400": 1951.98
       }
     ],
     "paired_bootstrap_overall": {
@@ -727,12 +881,62 @@
         "significant_95": true,
         "frac_games_improved": 0.5439
       },
+      "m5_vs_m4": {
+        "n_games": 1230,
+        "mean_diff_pts": 0.1546,
+        "ci95_low_pts": 0.0966,
+        "ci95_high_pts": 0.2128,
+        "bootstrap_se_pts": 0.0298,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.5732
+      },
+      "m5_vs_m3": {
+        "n_games": 1230,
+        "mean_diff_pts": 0.2778,
+        "ci95_low_pts": 0.1962,
+        "ci95_high_pts": 0.3587,
+        "bootstrap_se_pts": 0.0413,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.5805
+      },
+      "m5_vs_m2": {
+        "n_games": 1230,
+        "mean_diff_pts": 0.4511,
+        "ci95_low_pts": 0.3432,
+        "ci95_high_pts": 0.5574,
+        "bootstrap_se_pts": 0.0553,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.5967
+      },
+      "m5_vs_rec400": {
+        "n_games": 1230,
+        "mean_diff_pts": 1.8605,
+        "ci95_low_pts": 1.6327,
+        "ci95_high_pts": 2.0832,
+        "bootstrap_se_pts": 0.1144,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.6724
+      },
+      "m5_vs_clim": {
+        "n_games": 1230,
+        "mean_diff_pts": 1.9394,
+        "ci95_low_pts": 1.7004,
+        "ci95_high_pts": 2.1848,
+        "bootstrap_se_pts": 0.1228,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.6813
+      },
       "m4_vs_rec400": {
         "n_games": 1230,
         "mean_diff_pts": 1.7059,
-        "ci95_low_pts": 1.488,
-        "ci95_high_pts": 1.9209,
-        "bootstrap_se_pts": 0.1108,
+        "ci95_low_pts": 1.4904,
+        "ci95_high_pts": 1.9227,
+        "bootstrap_se_pts": 0.1101,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
         "frac_games_improved": 0.674
@@ -740,9 +944,9 @@
       "m4_vs_clim": {
         "n_games": 1230,
         "mean_diff_pts": 1.7847,
-        "ci95_low_pts": 1.5537,
-        "ci95_high_pts": 2.0162,
-        "bootstrap_se_pts": 0.117,
+        "ci95_low_pts": 1.5486,
+        "ci95_high_pts": 2.0145,
+        "bootstrap_se_pts": 0.1181,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
         "frac_games_improved": 0.6772
@@ -750,9 +954,9 @@
       "m3_vs_rec400": {
         "n_games": 1230,
         "mean_diff_pts": 1.5827,
-        "ci95_low_pts": 1.3703,
-        "ci95_high_pts": 1.795,
-        "bootstrap_se_pts": 0.1089,
+        "ci95_low_pts": 1.3699,
+        "ci95_high_pts": 1.8011,
+        "bootstrap_se_pts": 0.1105,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
         "frac_games_improved": 0.6602
@@ -760,15 +964,321 @@
       "m2_vs_rec400": {
         "n_games": 1230,
         "mean_diff_pts": 1.4093,
-        "ci95_low_pts": 1.1941,
-        "ci95_high_pts": 1.6152,
-        "bootstrap_se_pts": 0.107,
+        "ci95_low_pts": 1.1974,
+        "ci95_high_pts": 1.6146,
+        "bootstrap_se_pts": 0.1059,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
         "frac_games_improved": 0.6496
       }
     },
     "paired_bootstrap_per_prop": {
+      "m5_vs_m4": {
+        "home_win": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.0245,
+          "ci95_low_pts": -0.0358,
+          "ci95_high_pts": 0.0848,
+          "bootstrap_se_pts": 0.0309,
+          "p_boot_le_zero": 0.2136,
+          "significant_95": false,
+          "frac_games_improved": 0.4098
+        },
+        "two_plus_double_doubles": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.088,
+          "ci95_low_pts": -0.037,
+          "ci95_high_pts": 0.2168,
+          "bootstrap_se_pts": 0.0644,
+          "p_boot_le_zero": 0.0825,
+          "significant_95": false,
+          "frac_games_improved": 0.4211
+        },
+        "home_bench_outscores_away": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.375,
+          "ci95_low_pts": 0.0586,
+          "ci95_high_pts": 0.6844,
+          "bootstrap_se_pts": 0.1603,
+          "p_boot_le_zero": 0.011,
+          "significant_95": true,
+          "frac_games_improved": 0.5057
+        },
+        "home_more_turnovers": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.183,
+          "ci95_low_pts": 0.0033,
+          "ci95_high_pts": 0.3572,
+          "bootstrap_se_pts": 0.0904,
+          "p_boot_le_zero": 0.0229,
+          "significant_95": true,
+          "frac_games_improved": 0.5431
+        },
+        "home_more_personal_fouls": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.2917,
+          "ci95_low_pts": 0.0903,
+          "ci95_high_pts": 0.4895,
+          "bootstrap_se_pts": 0.1029,
+          "p_boot_le_zero": 0.0033,
+          "significant_95": true,
+          "frac_games_improved": 0.5341
+        },
+        "both_lead_q4": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.1019,
+          "ci95_low_pts": 0.018,
+          "ci95_high_pts": 0.1882,
+          "bootstrap_se_pts": 0.0436,
+          "p_boot_le_zero": 0.0089,
+          "significant_95": true,
+          "frac_games_improved": 0.3642
+        },
+        "both_score_25_q1": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.0311,
+          "ci95_low_pts": -0.063,
+          "ci95_high_pts": 0.1259,
+          "bootstrap_se_pts": 0.0481,
+          "p_boot_le_zero": 0.263,
+          "significant_95": false,
+          "frac_games_improved": 0.3959
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.1069,
+          "ci95_low_pts": -0.0896,
+          "ci95_high_pts": 0.3079,
+          "bootstrap_se_pts": 0.1009,
+          "p_boot_le_zero": 0.1415,
+          "significant_95": false,
+          "frac_games_improved": 0.4577
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.253,
+          "ci95_low_pts": 0.0098,
+          "ci95_high_pts": 0.4928,
+          "bootstrap_se_pts": 0.1241,
+          "p_boot_le_zero": 0.0207,
+          "significant_95": true,
+          "frac_games_improved": 0.5228
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.0911,
+          "ci95_low_pts": -0.0671,
+          "ci95_high_pts": 0.2524,
+          "bootstrap_se_pts": 0.0816,
+          "p_boot_le_zero": 0.1349,
+          "significant_95": false,
+          "frac_games_improved": 0.4553
+        }
+      },
+      "m5_vs_m3": {
+        "home_win": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.0245,
+          "ci95_low_pts": -0.0364,
+          "ci95_high_pts": 0.0853,
+          "bootstrap_se_pts": 0.0309,
+          "p_boot_le_zero": 0.2069,
+          "significant_95": false,
+          "frac_games_improved": 0.4098
+        },
+        "two_plus_double_doubles": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.289,
+          "ci95_low_pts": 0.1055,
+          "ci95_high_pts": 0.4718,
+          "bootstrap_se_pts": 0.0944,
+          "p_boot_le_zero": 0.0012,
+          "significant_95": true,
+          "frac_games_improved": 0.4846
+        },
+        "home_bench_outscores_away": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.375,
+          "ci95_low_pts": 0.068,
+          "ci95_high_pts": 0.6869,
+          "bootstrap_se_pts": 0.1594,
+          "p_boot_le_zero": 0.01,
+          "significant_95": true,
+          "frac_games_improved": 0.5057
+        },
+        "home_more_turnovers": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.183,
+          "ci95_low_pts": 0.0082,
+          "ci95_high_pts": 0.3553,
+          "bootstrap_se_pts": 0.0892,
+          "p_boot_le_zero": 0.0199,
+          "significant_95": true,
+          "frac_games_improved": 0.5431
+        },
+        "home_more_personal_fouls": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.4045,
+          "ci95_low_pts": 0.1325,
+          "ci95_high_pts": 0.6753,
+          "bootstrap_se_pts": 0.1367,
+          "p_boot_le_zero": 0.0018,
+          "significant_95": true,
+          "frac_games_improved": 0.452
+        },
+        "both_lead_q4": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.1019,
+          "ci95_low_pts": 0.0159,
+          "ci95_high_pts": 0.1862,
+          "bootstrap_se_pts": 0.0435,
+          "p_boot_le_zero": 0.0103,
+          "significant_95": true,
+          "frac_games_improved": 0.3642
+        },
+        "both_score_25_q1": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.4028,
+          "ci95_low_pts": 0.0812,
+          "ci95_high_pts": 0.7198,
+          "bootstrap_se_pts": 0.1619,
+          "p_boot_le_zero": 0.0059,
+          "significant_95": true,
+          "frac_games_improved": 0.5081
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.3733,
+          "ci95_low_pts": 0.0436,
+          "ci95_high_pts": 0.7041,
+          "bootstrap_se_pts": 0.1671,
+          "p_boot_le_zero": 0.0135,
+          "significant_95": true,
+          "frac_games_improved": 0.5138
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.2721,
+          "ci95_low_pts": 0.0151,
+          "ci95_high_pts": 0.517,
+          "bootstrap_se_pts": 0.1288,
+          "p_boot_le_zero": 0.0192,
+          "significant_95": true,
+          "frac_games_improved": 0.5236
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.3515,
+          "ci95_low_pts": 0.123,
+          "ci95_high_pts": 0.5799,
+          "bootstrap_se_pts": 0.1152,
+          "p_boot_le_zero": 0.0007,
+          "significant_95": true,
+          "frac_games_improved": 0.5195
+        }
+      },
+      "m5_vs_rec400": {
+        "home_win": {
+          "n_games": 1230,
+          "mean_diff_pts": 5.3522,
+          "ci95_low_pts": 4.3423,
+          "ci95_high_pts": 6.3389,
+          "bootstrap_se_pts": 0.5136,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6935
+        },
+        "two_plus_double_doubles": {
+          "n_games": 1230,
+          "mean_diff_pts": 1.8983,
+          "ci95_low_pts": 1.3061,
+          "ci95_high_pts": 2.5098,
+          "bootstrap_se_pts": 0.3111,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.5927
+        },
+        "home_bench_outscores_away": {
+          "n_games": 1230,
+          "mean_diff_pts": 1.7514,
+          "ci95_low_pts": 1.0064,
+          "ci95_high_pts": 2.4833,
+          "bootstrap_se_pts": 0.3734,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6065
+        },
+        "home_more_turnovers": {
+          "n_games": 1230,
+          "mean_diff_pts": 2.6535,
+          "ci95_low_pts": 1.8827,
+          "ci95_high_pts": 3.4042,
+          "bootstrap_se_pts": 0.3929,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6171
+        },
+        "home_more_personal_fouls": {
+          "n_games": 1230,
+          "mean_diff_pts": 2.2776,
+          "ci95_low_pts": 1.5604,
+          "ci95_high_pts": 2.9844,
+          "bootstrap_se_pts": 0.3695,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6098
+        },
+        "both_lead_q4": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.5519,
+          "ci95_low_pts": 0.2896,
+          "ci95_high_pts": 0.8059,
+          "bootstrap_se_pts": 0.1331,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.487
+        },
+        "both_score_25_q1": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.4964,
+          "ci95_low_pts": 0.1189,
+          "ci95_high_pts": 0.8754,
+          "bootstrap_se_pts": 0.1936,
+          "p_boot_le_zero": 0.0053,
+          "significant_95": true,
+          "frac_games_improved": 0.5309
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 1.4168,
+          "ci95_low_pts": 0.7482,
+          "ci95_high_pts": 2.0737,
+          "bootstrap_se_pts": 0.3389,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.587
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 1230,
+          "mean_diff_pts": 0.989,
+          "ci95_low_pts": 0.4572,
+          "ci95_high_pts": 1.5206,
+          "bootstrap_se_pts": 0.2721,
+          "p_boot_le_zero": 0.0001,
+          "significant_95": true,
+          "frac_games_improved": 0.5732
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 1230,
+          "mean_diff_pts": 1.2175,
+          "ci95_low_pts": 0.6228,
+          "ci95_high_pts": 1.8032,
+          "bootstrap_se_pts": 0.3031,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.5984
+        }
+      },
       "m4_vs_m3": {
         "home_win": {
           "n_games": 1230,
@@ -1081,12 +1591,12 @@
     "season": 2027,
     "cadence": "weekly",
     "cal_window_games": 400,
-    "n_refit_windows": 8,
+    "n_refit_windows": 9,
     "date_min": "2026-10-20",
-    "date_max": "2026-12-13",
-    "n_games": 369,
-    "n_predictions": 3690,
-    "elapsed_seconds": 21.44,
+    "date_max": "2026-12-14",
+    "n_games": 380,
+    "n_predictions": 3800,
+    "elapsed_seconds": 31.62,
     "refit_schedule_sample": [
       {
         "window": "2026-W43",
@@ -1110,543 +1620,648 @@
         "n_eval": 54
       },
       {
-        "window": "2026-W49",
-        "eval_dates": "2026-11-30..2026-12-06",
-        "n_train": 6039,
-        "n_cal": 407,
-        "n_eval": 40
-      },
-      {
         "window": "2026-W50",
         "eval_dates": "2026-12-07..2026-12-13",
         "n_train": 6081,
         "n_cal": 405,
         "n_eval": 33
+      },
+      {
+        "window": "2026-W51",
+        "eval_dates": "2026-12-14..2026-12-14",
+        "n_train": 6114,
+        "n_cal": 405,
+        "n_eval": 11
       }
     ],
     "models": {
       "climatology": {
         "overall": {
-          "mean_brier_int": 0.246397,
-          "mean_ece_10": 0.036897,
+          "mean_brier_int": 0.245961,
+          "mean_ece_10": 0.035563,
           "mean_skill_pts_vs_clim": 0.0,
-          "mean_skill_pts_vs_rec400": -0.0253,
+          "mean_skill_pts_vs_rec400": -0.0147,
           "total_points_vs_clim": 0.0,
-          "total_points_vs_rec400": -93.43,
-          "n_games": 369,
-          "n_predictions": 3690,
+          "total_points_vs_rec400": -55.97,
+          "n_games": 380,
+          "n_predictions": 3800,
           "n_errors": 0
         },
         "per_prop": {
           "home_win": {
-            "n_games": 369,
-            "base_rate": 0.50678,
+            "n_games": 380,
+            "base_rate": 0.51053,
             "mean_pred": 0.55,
-            "brier_int": 0.251822,
-            "ece_10": 0.043225,
+            "brier_int": 0.251447,
+            "ece_10": 0.039474,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.1574
+            "skill_pts_vs_rec400": 0.1704
           },
           "two_plus_double_doubles": {
-            "n_games": 369,
-            "base_rate": 0.47696,
+            "n_games": 380,
+            "base_rate": 0.48158,
             "mean_pred": 0.56,
-            "brier_int": 0.256364,
-            "ece_10": 0.083035,
+            "brier_int": 0.255811,
+            "ece_10": 0.078421,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": -0.7098
+            "skill_pts_vs_rec400": -0.6441
           },
           "home_bench_outscores_away": {
-            "n_games": 369,
-            "base_rate": 0.49593,
-            "mean_pred": 0.50867,
-            "brier_int": 0.250358,
-            "ece_10": 0.012737,
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.50871,
+            "brier_int": 0.250166,
+            "ece_10": 0.003447,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.129
+            "skill_pts_vs_rec400": 0.1434
           },
           "home_more_turnovers": {
-            "n_games": 369,
-            "base_rate": 0.47425,
+            "n_games": 380,
+            "base_rate": 0.47632,
             "mean_pred": 0.45,
-            "brier_int": 0.249925,
-            "ece_10": 0.024255,
+            "brier_int": 0.250132,
+            "ece_10": 0.026316,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.0876
+            "skill_pts_vs_rec400": 0.0799
           },
           "home_more_personal_fouls": {
-            "n_games": 369,
-            "base_rate": 0.46612,
+            "n_games": 380,
+            "base_rate": 0.46316,
             "mean_pred": 0.45,
-            "brier_int": 0.249112,
-            "ece_10": 0.016125,
+            "brier_int": 0.248816,
+            "ece_10": 0.013158,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.2916
+            "skill_pts_vs_rec400": 0.2884
           },
           "both_lead_q4": {
-            "n_games": 369,
-            "base_rate": 0.30081,
-            "mean_pred": 0.31117,
-            "brier_int": 0.210547,
-            "ece_10": 0.010352,
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.31113,
+            "brier_int": 0.209234,
+            "ece_10": 0.013763,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.1406
+            "skill_pts_vs_rec400": 0.1229
           },
           "both_score_25_q1": {
-            "n_games": 369,
-            "base_rate": 0.44173,
+            "n_games": 380,
+            "base_rate": 0.44211,
             "mean_pred": 0.5,
             "brier_int": 0.25,
-            "ece_10": 0.058266,
+            "ece_10": 0.057895,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.1795
+            "skill_pts_vs_rec400": 0.1684
           },
           "any_player_30_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.52846,
+            "n_games": 380,
+            "base_rate": 0.52895,
             "mean_pred": 0.59,
-            "brier_int": 0.252978,
-            "ece_10": 0.061545,
+            "brier_int": 0.252889,
+            "ece_10": 0.061053,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": -0.4009
+            "skill_pts_vs_rec400": -0.3932
           },
           "any_player_5_plus_3pm": {
-            "n_games": 369,
-            "base_rate": 0.60163,
+            "n_games": 380,
+            "base_rate": 0.60789,
             "mean_pred": 0.6,
-            "brier_int": 0.239675,
-            "ece_10": 0.001626,
+            "brier_int": 0.238421,
+            "ece_10": 0.007895,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": 0.0354
+            "skill_pts_vs_rec400": 0.0344
           },
           "losing_team_player_25_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.5122,
+            "n_games": 380,
+            "base_rate": 0.51579,
             "mean_pred": 0.57,
-            "brier_int": 0.253193,
-            "ece_10": 0.057805,
+            "brier_int": 0.252689,
+            "ece_10": 0.054211,
             "skill_pts_vs_clim": 0.0,
-            "skill_pts_vs_rec400": -0.1636
+            "skill_pts_vs_rec400": -0.1178
           }
         }
       },
       "recent_400_clim": {
         "overall": {
-          "mean_brier_int": 0.246144,
-          "mean_ece_10": 0.037672,
-          "mean_skill_pts_vs_clim": 0.0253,
+          "mean_brier_int": 0.245813,
+          "mean_ece_10": 0.0357,
+          "mean_skill_pts_vs_clim": 0.0147,
           "mean_skill_pts_vs_rec400": 0.0,
-          "total_points_vs_clim": 93.43,
+          "total_points_vs_clim": 55.97,
           "total_points_vs_rec400": 0.0,
-          "n_games": 369,
-          "n_predictions": 3690,
+          "n_games": 380,
+          "n_predictions": 3800,
           "n_errors": 0
         },
         "per_prop": {
           "home_win": {
-            "n_games": 369,
-            "base_rate": 0.50678,
-            "mean_pred": 0.56542,
-            "brier_int": 0.253396,
-            "ece_10": 0.058645,
-            "skill_pts_vs_clim": -0.1574,
+            "n_games": 380,
+            "base_rate": 0.51053,
+            "mean_pred": 0.56411,
+            "brier_int": 0.253152,
+            "ece_10": 0.053579,
+            "skill_pts_vs_clim": -0.1704,
             "skill_pts_vs_rec400": 0.0
           },
           "two_plus_double_doubles": {
-            "n_games": 369,
-            "base_rate": 0.47696,
-            "mean_pred": 0.46732,
-            "brier_int": 0.249266,
-            "ece_10": 0.009648,
-            "skill_pts_vs_clim": 0.7098,
+            "n_games": 380,
+            "base_rate": 0.48158,
+            "mean_pred": 0.46797,
+            "brier_int": 0.249369,
+            "ece_10": 0.013605,
+            "skill_pts_vs_clim": 0.6441,
             "skill_pts_vs_rec400": 0.0
           },
           "home_bench_outscores_away": {
-            "n_games": 369,
-            "base_rate": 0.49593,
-            "mean_pred": 0.49894,
-            "brier_int": 0.251647,
-            "ece_10": 0.054824,
-            "skill_pts_vs_clim": -0.129,
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.49897,
+            "brier_int": 0.2516,
+            "ece_10": 0.044026,
+            "skill_pts_vs_clim": -0.1434,
             "skill_pts_vs_rec400": 0.0
           },
           "home_more_turnovers": {
-            "n_games": 369,
-            "base_rate": 0.47425,
-            "mean_pred": 0.45753,
-            "brier_int": 0.250802,
-            "ece_10": 0.016721,
-            "skill_pts_vs_clim": -0.0876,
+            "n_games": 380,
+            "base_rate": 0.47632,
+            "mean_pred": 0.45761,
+            "brier_int": 0.25093,
+            "ece_10": 0.018711,
+            "skill_pts_vs_clim": -0.0799,
             "skill_pts_vs_rec400": 0.0
           },
           "home_more_personal_fouls": {
-            "n_games": 369,
-            "base_rate": 0.46612,
-            "mean_pred": 0.40379,
-            "brier_int": 0.252028,
-            "ece_10": 0.062331,
-            "skill_pts_vs_clim": -0.2916,
+            "n_games": 380,
+            "base_rate": 0.46316,
+            "mean_pred": 0.40542,
+            "brier_int": 0.2517,
+            "ece_10": 0.057737,
+            "skill_pts_vs_clim": -0.2884,
             "skill_pts_vs_rec400": 0.0
           },
           "both_lead_q4": {
-            "n_games": 369,
-            "base_rate": 0.30081,
-            "mean_pred": 0.2577,
-            "brier_int": 0.211953,
-            "ece_10": 0.043117,
-            "skill_pts_vs_clim": -0.1406,
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.25863,
+            "brier_int": 0.210463,
+            "ece_10": 0.038737,
+            "skill_pts_vs_clim": -0.1229,
             "skill_pts_vs_rec400": 0.0
           },
           "both_score_25_q1": {
-            "n_games": 369,
-            "base_rate": 0.44173,
-            "mean_pred": 0.50976,
-            "brier_int": 0.251795,
-            "ece_10": 0.068022,
-            "skill_pts_vs_clim": -0.1795,
+            "n_games": 380,
+            "base_rate": 0.44211,
+            "mean_pred": 0.50803,
+            "brier_int": 0.251684,
+            "ece_10": 0.065921,
+            "skill_pts_vs_clim": -0.1684,
             "skill_pts_vs_rec400": 0.0
           },
           "any_player_30_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.52846,
-            "mean_pred": 0.52127,
-            "brier_int": 0.248969,
-            "ece_10": 0.007182,
-            "skill_pts_vs_clim": 0.4009,
+            "n_games": 380,
+            "base_rate": 0.52895,
+            "mean_pred": 0.52124,
+            "brier_int": 0.248958,
+            "ece_10": 0.007711,
+            "skill_pts_vs_clim": 0.3932,
             "skill_pts_vs_rec400": 0.0
           },
           "any_player_5_plus_3pm": {
-            "n_games": 369,
-            "base_rate": 0.60163,
-            "mean_pred": 0.59276,
-            "brier_int": 0.240029,
-            "ece_10": 0.008862,
-            "skill_pts_vs_clim": -0.0354,
+            "n_games": 380,
+            "base_rate": 0.60789,
+            "mean_pred": 0.59297,
+            "brier_int": 0.238765,
+            "ece_10": 0.014921,
+            "skill_pts_vs_clim": -0.0344,
             "skill_pts_vs_rec400": 0.0
           },
           "losing_team_player_25_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.5122,
-            "mean_pred": 0.47474,
-            "brier_int": 0.251557,
-            "ece_10": 0.047371,
-            "skill_pts_vs_clim": 0.1636,
+            "n_games": 380,
+            "base_rate": 0.51579,
+            "mean_pred": 0.47547,
+            "brier_int": 0.251512,
+            "ece_10": 0.042053,
+            "skill_pts_vs_clim": 0.1178,
             "skill_pts_vs_rec400": 0.0
           }
         }
       },
       "m2_prop_ensemble": {
         "overall": {
-          "mean_brier_int": 0.234173,
-          "mean_ece_10": 0.044629,
-          "mean_skill_pts_vs_clim": 1.2224,
-          "mean_skill_pts_vs_rec400": 1.1971,
-          "total_points_vs_clim": 4510.69,
-          "total_points_vs_rec400": 4417.23,
-          "n_games": 369,
-          "n_predictions": 3690,
+          "mean_brier_int": 0.23379,
+          "mean_ece_10": 0.044674,
+          "mean_skill_pts_vs_clim": 1.2171,
+          "mean_skill_pts_vs_rec400": 1.2023,
+          "total_points_vs_clim": 4624.87,
+          "total_points_vs_rec400": 4568.78,
+          "n_games": 380,
+          "n_predictions": 3800,
           "n_errors": 0
         },
         "per_prop": {
           "home_win": {
-            "n_games": 369,
-            "base_rate": 0.50678,
-            "mean_pred": 0.54932,
-            "brier_int": 0.209774,
-            "ece_10": 0.080976,
-            "skill_pts_vs_clim": 4.2049,
-            "skill_pts_vs_rec400": 4.3622
+            "n_games": 380,
+            "base_rate": 0.51053,
+            "mean_pred": 0.54858,
+            "brier_int": 0.209657,
+            "ece_10": 0.074158,
+            "skill_pts_vs_clim": 4.1791,
+            "skill_pts_vs_rec400": 4.3495
           },
           "two_plus_double_doubles": {
-            "n_games": 369,
-            "base_rate": 0.47696,
-            "mean_pred": 0.47837,
-            "brier_int": 0.237101,
-            "ece_10": 0.045528,
-            "skill_pts_vs_clim": 1.9263,
-            "skill_pts_vs_rec400": 1.2165
+            "n_games": 380,
+            "base_rate": 0.48158,
+            "mean_pred": 0.47845,
+            "brier_int": 0.236053,
+            "ece_10": 0.052342,
+            "skill_pts_vs_clim": 1.9758,
+            "skill_pts_vs_rec400": 1.3316
           },
           "home_bench_outscores_away": {
-            "n_games": 369,
-            "base_rate": 0.49593,
-            "mean_pred": 0.49425,
-            "brier_int": 0.231569,
-            "ece_10": 0.035339,
-            "skill_pts_vs_clim": 1.8789,
-            "skill_pts_vs_rec400": 2.0078
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.49655,
+            "brier_int": 0.230742,
+            "ece_10": 0.040026,
+            "skill_pts_vs_clim": 1.9424,
+            "skill_pts_vs_rec400": 2.0857
           },
           "home_more_turnovers": {
-            "n_games": 369,
-            "base_rate": 0.47425,
-            "mean_pred": 0.46271,
-            "brier_int": 0.228719,
-            "ece_10": 0.039458,
-            "skill_pts_vs_clim": 2.1206,
-            "skill_pts_vs_rec400": 2.2083
+            "n_games": 380,
+            "base_rate": 0.47632,
+            "mean_pred": 0.46255,
+            "brier_int": 0.229751,
+            "ece_10": 0.035868,
+            "skill_pts_vs_clim": 2.038,
+            "skill_pts_vs_rec400": 2.1179
           },
           "home_more_personal_fouls": {
-            "n_games": 369,
-            "base_rate": 0.46612,
-            "mean_pred": 0.40843,
-            "brier_int": 0.235827,
-            "ece_10": 0.06393,
-            "skill_pts_vs_clim": 1.3285,
-            "skill_pts_vs_rec400": 1.6201
+            "n_games": 380,
+            "base_rate": 0.46316,
+            "mean_pred": 0.40961,
+            "brier_int": 0.236187,
+            "ece_10": 0.062553,
+            "skill_pts_vs_clim": 1.2629,
+            "skill_pts_vs_rec400": 1.5513
           },
           "both_lead_q4": {
-            "n_games": 369,
-            "base_rate": 0.30081,
-            "mean_pred": 0.27393,
-            "brier_int": 0.211739,
-            "ece_10": 0.047046,
-            "skill_pts_vs_clim": -0.1192,
-            "skill_pts_vs_rec400": 0.0214
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.27453,
+            "brier_int": 0.210441,
+            "ece_10": 0.047316,
+            "skill_pts_vs_clim": -0.1207,
+            "skill_pts_vs_rec400": 0.0022
           },
           "both_score_25_q1": {
-            "n_games": 369,
-            "base_rate": 0.44173,
-            "mean_pred": 0.49222,
-            "brier_int": 0.248794,
-            "ece_10": 0.052764,
-            "skill_pts_vs_clim": 0.1206,
-            "skill_pts_vs_rec400": 0.3001
+            "n_games": 380,
+            "base_rate": 0.44211,
+            "mean_pred": 0.48974,
+            "brier_int": 0.248649,
+            "ece_10": 0.049842,
+            "skill_pts_vs_clim": 0.1351,
+            "skill_pts_vs_rec400": 0.3034
           },
           "any_player_30_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.52846,
-            "mean_pred": 0.52444,
-            "brier_int": 0.247693,
-            "ece_10": 0.011491,
-            "skill_pts_vs_clim": 0.5285,
-            "skill_pts_vs_rec400": 0.1276
+            "n_games": 380,
+            "base_rate": 0.52895,
+            "mean_pred": 0.52392,
+            "brier_int": 0.247414,
+            "ece_10": 0.010711,
+            "skill_pts_vs_clim": 0.5475,
+            "skill_pts_vs_rec400": 0.1543
           },
           "any_player_5_plus_3pm": {
-            "n_games": 369,
-            "base_rate": 0.60163,
-            "mean_pred": 0.59675,
-            "brier_int": 0.23946,
-            "ece_10": 0.018862,
-            "skill_pts_vs_clim": 0.0215,
-            "skill_pts_vs_rec400": 0.0569
+            "n_games": 380,
+            "base_rate": 0.60789,
+            "mean_pred": 0.59742,
+            "brier_int": 0.237942,
+            "ece_10": 0.022789,
+            "skill_pts_vs_clim": 0.0479,
+            "skill_pts_vs_rec400": 0.0823
           },
           "losing_team_player_25_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.5122,
-            "mean_pred": 0.48537,
-            "brier_int": 0.251057,
-            "ece_10": 0.050894,
-            "skill_pts_vs_clim": 0.2135,
-            "skill_pts_vs_rec400": 0.0499
+            "n_games": 380,
+            "base_rate": 0.51579,
+            "mean_pred": 0.48587,
+            "brier_int": 0.251062,
+            "ece_10": 0.051132,
+            "skill_pts_vs_clim": 0.1627,
+            "skill_pts_vs_rec400": 0.0449
           }
         }
       },
       "m3_prop_model": {
         "overall": {
-          "mean_brier_int": 0.23288,
-          "mean_ece_10": 0.037756,
-          "mean_skill_pts_vs_clim": 1.3518,
-          "mean_skill_pts_vs_rec400": 1.3264,
-          "total_points_vs_clim": 4987.99,
-          "total_points_vs_rec400": 4894.56,
-          "n_games": 369,
-          "n_predictions": 3690,
+          "mean_brier_int": 0.232554,
+          "mean_ece_10": 0.038032,
+          "mean_skill_pts_vs_clim": 1.3407,
+          "mean_skill_pts_vs_rec400": 1.3259,
+          "total_points_vs_clim": 5094.62,
+          "total_points_vs_rec400": 5038.57,
+          "n_games": 380,
+          "n_predictions": 3800,
           "n_errors": 0
         },
         "per_prop": {
           "home_win": {
-            "n_games": 369,
-            "base_rate": 0.50678,
-            "mean_pred": 0.53463,
-            "brier_int": 0.208578,
-            "ece_10": 0.054743,
-            "skill_pts_vs_clim": 4.3245,
-            "skill_pts_vs_rec400": 4.4818
+            "n_games": 380,
+            "base_rate": 0.51053,
+            "mean_pred": 0.53513,
+            "brier_int": 0.208371,
+            "ece_10": 0.053816,
+            "skill_pts_vs_clim": 4.3077,
+            "skill_pts_vs_rec400": 4.4781
           },
           "two_plus_double_doubles": {
-            "n_games": 369,
-            "base_rate": 0.47696,
-            "mean_pred": 0.47854,
-            "brier_int": 0.23477,
-            "ece_10": 0.032683,
-            "skill_pts_vs_clim": 2.1594,
-            "skill_pts_vs_rec400": 1.4496
+            "n_games": 380,
+            "base_rate": 0.48158,
+            "mean_pred": 0.47897,
+            "brier_int": 0.233409,
+            "ece_10": 0.033711,
+            "skill_pts_vs_clim": 2.2401,
+            "skill_pts_vs_rec400": 1.596
           },
           "home_bench_outscores_away": {
-            "n_games": 369,
-            "base_rate": 0.49593,
-            "mean_pred": 0.5022,
-            "brier_int": 0.227938,
-            "ece_10": 0.053415,
-            "skill_pts_vs_clim": 2.2419,
-            "skill_pts_vs_rec400": 2.3709
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.50392,
+            "brier_int": 0.227037,
+            "ece_10": 0.054711,
+            "skill_pts_vs_clim": 2.3129,
+            "skill_pts_vs_rec400": 2.4563
           },
           "home_more_turnovers": {
-            "n_games": 369,
-            "base_rate": 0.47425,
-            "mean_pred": 0.45667,
-            "brier_int": 0.22992,
-            "ece_10": 0.027995,
-            "skill_pts_vs_clim": 2.0005,
-            "skill_pts_vs_rec400": 2.0882
+            "n_games": 380,
+            "base_rate": 0.47632,
+            "mean_pred": 0.45658,
+            "brier_int": 0.230681,
+            "ece_10": 0.027737,
+            "skill_pts_vs_clim": 1.9451,
+            "skill_pts_vs_rec400": 2.0249
           },
           "home_more_personal_fouls": {
-            "n_games": 369,
-            "base_rate": 0.46612,
-            "mean_pred": 0.40767,
-            "brier_int": 0.23113,
-            "ece_10": 0.075908,
-            "skill_pts_vs_clim": 1.7983,
-            "skill_pts_vs_rec400": 2.0898
+            "n_games": 380,
+            "base_rate": 0.46316,
+            "mean_pred": 0.40924,
+            "brier_int": 0.231829,
+            "ece_10": 0.071184,
+            "skill_pts_vs_clim": 1.6987,
+            "skill_pts_vs_rec400": 1.9871
           },
           "both_lead_q4": {
-            "n_games": 369,
-            "base_rate": 0.30081,
-            "mean_pred": 0.30493,
-            "brier_int": 0.211108,
-            "ece_10": 0.034688,
-            "skill_pts_vs_clim": -0.0562,
-            "skill_pts_vs_rec400": 0.0845
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.30566,
+            "brier_int": 0.210503,
+            "ece_10": 0.042447,
+            "skill_pts_vs_clim": -0.1269,
+            "skill_pts_vs_rec400": -0.0041
           },
           "both_score_25_q1": {
-            "n_games": 369,
-            "base_rate": 0.44173,
-            "mean_pred": 0.49054,
-            "brier_int": 0.248666,
-            "ece_10": 0.048808,
-            "skill_pts_vs_clim": 0.1334,
-            "skill_pts_vs_rec400": 0.3129
+            "n_games": 380,
+            "base_rate": 0.44211,
+            "mean_pred": 0.48805,
+            "brier_int": 0.248809,
+            "ece_10": 0.045947,
+            "skill_pts_vs_clim": 0.1191,
+            "skill_pts_vs_rec400": 0.2875
           },
           "any_player_30_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.52846,
-            "mean_pred": 0.52577,
-            "brier_int": 0.247266,
-            "ece_10": 0.003604,
-            "skill_pts_vs_clim": 0.5712,
-            "skill_pts_vs_rec400": 0.1703
+            "n_games": 380,
+            "base_rate": 0.52895,
+            "mean_pred": 0.52516,
+            "brier_int": 0.247043,
+            "ece_10": 0.004684,
+            "skill_pts_vs_clim": 0.5846,
+            "skill_pts_vs_rec400": 0.1914
           },
           "any_player_5_plus_3pm": {
-            "n_games": 369,
-            "base_rate": 0.60163,
-            "mean_pred": 0.60512,
-            "brier_int": 0.238614,
-            "ece_10": 0.015637,
-            "skill_pts_vs_clim": 0.1061,
-            "skill_pts_vs_rec400": 0.1415
+            "n_games": 380,
+            "base_rate": 0.60789,
+            "mean_pred": 0.60574,
+            "brier_int": 0.236932,
+            "ece_10": 0.012947,
+            "skill_pts_vs_clim": 0.1489,
+            "skill_pts_vs_rec400": 0.1833
           },
           "losing_team_player_25_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.5122,
-            "mean_pred": 0.48797,
-            "brier_int": 0.250808,
-            "ece_10": 0.030081,
-            "skill_pts_vs_clim": 0.2385,
-            "skill_pts_vs_rec400": 0.0749
+            "n_games": 380,
+            "base_rate": 0.51579,
+            "mean_pred": 0.48834,
+            "brier_int": 0.250923,
+            "ece_10": 0.033132,
+            "skill_pts_vs_clim": 0.1767,
+            "skill_pts_vs_rec400": 0.0589
           }
         }
       },
       "m4_prop_model": {
         "overall": {
-          "mean_brier_int": 0.232285,
-          "mean_ece_10": 0.036046,
-          "mean_skill_pts_vs_clim": 1.4113,
-          "mean_skill_pts_vs_rec400": 1.386,
-          "total_points_vs_clim": 5207.62,
-          "total_points_vs_rec400": 5114.23,
-          "n_games": 369,
-          "n_predictions": 3690,
+          "mean_brier_int": 0.231962,
+          "mean_ece_10": 0.037018,
+          "mean_skill_pts_vs_clim": 1.3999,
+          "mean_skill_pts_vs_rec400": 1.3851,
+          "total_points_vs_clim": 5319.47,
+          "total_points_vs_rec400": 5263.42,
+          "n_games": 380,
+          "n_predictions": 3800,
           "n_errors": 0
         },
         "per_prop": {
           "home_win": {
-            "n_games": 369,
-            "base_rate": 0.50678,
-            "mean_pred": 0.53463,
-            "brier_int": 0.208578,
-            "ece_10": 0.054743,
-            "skill_pts_vs_clim": 4.3245,
-            "skill_pts_vs_rec400": 4.4818
+            "n_games": 380,
+            "base_rate": 0.51053,
+            "mean_pred": 0.53513,
+            "brier_int": 0.208371,
+            "ece_10": 0.053816,
+            "skill_pts_vs_clim": 4.3077,
+            "skill_pts_vs_rec400": 4.4781
           },
           "two_plus_double_doubles": {
-            "n_games": 369,
-            "base_rate": 0.47696,
-            "mean_pred": 0.46797,
-            "brier_int": 0.234004,
-            "ece_10": 0.037073,
-            "skill_pts_vs_clim": 2.236,
-            "skill_pts_vs_rec400": 1.5262
+            "n_games": 380,
+            "base_rate": 0.48158,
+            "mean_pred": 0.46876,
+            "brier_int": 0.232629,
+            "ece_10": 0.037658,
+            "skill_pts_vs_clim": 2.3182,
+            "skill_pts_vs_rec400": 1.6741
           },
           "home_bench_outscores_away": {
-            "n_games": 369,
-            "base_rate": 0.49593,
-            "mean_pred": 0.5022,
-            "brier_int": 0.227938,
-            "ece_10": 0.053415,
-            "skill_pts_vs_clim": 2.2419,
-            "skill_pts_vs_rec400": 2.3709
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.50392,
+            "brier_int": 0.227037,
+            "ece_10": 0.054711,
+            "skill_pts_vs_clim": 2.3129,
+            "skill_pts_vs_rec400": 2.4563
           },
           "home_more_turnovers": {
-            "n_games": 369,
-            "base_rate": 0.47425,
-            "mean_pred": 0.45667,
-            "brier_int": 0.22992,
-            "ece_10": 0.027995,
-            "skill_pts_vs_clim": 2.0005,
-            "skill_pts_vs_rec400": 2.0882
+            "n_games": 380,
+            "base_rate": 0.47632,
+            "mean_pred": 0.45658,
+            "brier_int": 0.230681,
+            "ece_10": 0.027737,
+            "skill_pts_vs_clim": 1.9451,
+            "skill_pts_vs_rec400": 2.0249
           },
           "home_more_personal_fouls": {
-            "n_games": 369,
-            "base_rate": 0.46612,
-            "mean_pred": 0.44328,
-            "brier_int": 0.228125,
-            "ece_10": 0.055095,
-            "skill_pts_vs_clim": 2.0987,
-            "skill_pts_vs_rec400": 2.3903
+            "n_games": 380,
+            "base_rate": 0.46316,
+            "mean_pred": 0.44342,
+            "brier_int": 0.228954,
+            "ece_10": 0.047842,
+            "skill_pts_vs_clim": 1.9862,
+            "skill_pts_vs_rec400": 2.2746
           },
           "both_lead_q4": {
-            "n_games": 369,
-            "base_rate": 0.30081,
-            "mean_pred": 0.30493,
-            "brier_int": 0.211108,
-            "ece_10": 0.034688,
-            "skill_pts_vs_clim": -0.0562,
-            "skill_pts_vs_rec400": 0.0845
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.30566,
+            "brier_int": 0.210503,
+            "ece_10": 0.042447,
+            "skill_pts_vs_clim": -0.1269,
+            "skill_pts_vs_rec400": -0.0041
           },
           "both_score_25_q1": {
-            "n_games": 369,
-            "base_rate": 0.44173,
-            "mean_pred": 0.48304,
-            "brier_int": 0.24791,
-            "ece_10": 0.041734,
-            "skill_pts_vs_clim": 0.209,
-            "skill_pts_vs_rec400": 0.3885
+            "n_games": 380,
+            "base_rate": 0.44211,
+            "mean_pred": 0.48108,
+            "brier_int": 0.247817,
+            "ece_10": 0.047553,
+            "skill_pts_vs_clim": 0.2183,
+            "skill_pts_vs_rec400": 0.3867
           },
           "any_player_30_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.52846,
-            "mean_pred": 0.52051,
-            "brier_int": 0.247561,
-            "ece_10": 0.012331,
-            "skill_pts_vs_clim": 0.5417,
-            "skill_pts_vs_rec400": 0.1408
+            "n_games": 380,
+            "base_rate": 0.52895,
+            "mean_pred": 0.52003,
+            "brier_int": 0.247248,
+            "ece_10": 0.013974,
+            "skill_pts_vs_clim": 0.5641,
+            "skill_pts_vs_rec400": 0.1709
           },
           "any_player_5_plus_3pm": {
-            "n_games": 369,
-            "base_rate": 0.60163,
-            "mean_pred": 0.60182,
-            "brier_int": 0.237315,
-            "ece_10": 0.007398,
-            "skill_pts_vs_clim": 0.236,
-            "skill_pts_vs_rec400": 0.2714
+            "n_games": 380,
+            "base_rate": 0.60789,
+            "mean_pred": 0.60237,
+            "brier_int": 0.235758,
+            "ece_10": 0.005526,
+            "skill_pts_vs_clim": 0.2663,
+            "skill_pts_vs_rec400": 0.3007
           },
           "losing_team_player_25_plus_pts": {
-            "n_games": 369,
-            "base_rate": 0.5122,
-            "mean_pred": 0.48038,
-            "brier_int": 0.250386,
-            "ece_10": 0.035989,
-            "skill_pts_vs_clim": 0.2807,
-            "skill_pts_vs_rec400": 0.1171
+            "n_games": 380,
+            "base_rate": 0.51579,
+            "mean_pred": 0.48092,
+            "brier_int": 0.250622,
+            "ece_10": 0.038921,
+            "skill_pts_vs_clim": 0.2067,
+            "skill_pts_vs_rec400": 0.0889
+          }
+        }
+      },
+      "m5_prop_model": {
+        "overall": {
+          "mean_brier_int": 0.230622,
+          "mean_ece_10": 0.042455,
+          "mean_skill_pts_vs_clim": 1.5338,
+          "mean_skill_pts_vs_rec400": 1.5191,
+          "total_points_vs_clim": 5828.59,
+          "total_points_vs_rec400": 5772.54,
+          "n_games": 380,
+          "n_predictions": 3800,
+          "n_errors": 0
+        },
+        "per_prop": {
+          "home_win": {
+            "n_games": 380,
+            "base_rate": 0.51053,
+            "mean_pred": 0.53568,
+            "brier_int": 0.208074,
+            "ece_10": 0.048,
+            "skill_pts_vs_clim": 4.3374,
+            "skill_pts_vs_rec400": 4.5078
+          },
+          "two_plus_double_doubles": {
+            "n_games": 380,
+            "base_rate": 0.48158,
+            "mean_pred": 0.46879,
+            "brier_int": 0.231063,
+            "ece_10": 0.038579,
+            "skill_pts_vs_clim": 2.4748,
+            "skill_pts_vs_rec400": 1.8307
+          },
+          "home_bench_outscores_away": {
+            "n_games": 380,
+            "base_rate": 0.50526,
+            "mean_pred": 0.50976,
+            "brier_int": 0.225102,
+            "ece_10": 0.046711,
+            "skill_pts_vs_clim": 2.5064,
+            "skill_pts_vs_rec400": 2.6498
+          },
+          "home_more_turnovers": {
+            "n_games": 380,
+            "base_rate": 0.47632,
+            "mean_pred": 0.45618,
+            "brier_int": 0.226873,
+            "ece_10": 0.037763,
+            "skill_pts_vs_clim": 2.3259,
+            "skill_pts_vs_rec400": 2.4057
+          },
+          "home_more_personal_fouls": {
+            "n_games": 380,
+            "base_rate": 0.46316,
+            "mean_pred": 0.43242,
+            "brier_int": 0.224361,
+            "ece_10": 0.039053,
+            "skill_pts_vs_clim": 2.4455,
+            "skill_pts_vs_rec400": 2.7339
+          },
+          "both_lead_q4": {
+            "n_games": 380,
+            "base_rate": 0.29737,
+            "mean_pred": 0.31371,
+            "brier_int": 0.210749,
+            "ece_10": 0.039974,
+            "skill_pts_vs_clim": -0.1515,
+            "skill_pts_vs_rec400": -0.0286
+          },
+          "both_score_25_q1": {
+            "n_games": 380,
+            "base_rate": 0.44211,
+            "mean_pred": 0.46966,
+            "brier_int": 0.247587,
+            "ece_10": 0.059342,
+            "skill_pts_vs_clim": 0.2413,
+            "skill_pts_vs_rec400": 0.4097
+          },
+          "any_player_30_plus_pts": {
+            "n_games": 380,
+            "base_rate": 0.52895,
+            "mean_pred": 0.52279,
+            "brier_int": 0.246578,
+            "ece_10": 0.046632,
+            "skill_pts_vs_clim": 0.6311,
+            "skill_pts_vs_rec400": 0.2379
+          },
+          "any_player_5_plus_3pm": {
+            "n_games": 380,
+            "base_rate": 0.60789,
+            "mean_pred": 0.60426,
+            "brier_int": 0.234941,
+            "ece_10": 0.038895,
+            "skill_pts_vs_clim": 0.3481,
+            "skill_pts_vs_rec400": 0.3824
+          },
+          "losing_team_player_25_plus_pts": {
+            "n_games": 380,
+            "base_rate": 0.51579,
+            "mean_pred": 0.48618,
+            "brier_int": 0.250896,
+            "ece_10": 0.029605,
+            "skill_pts_vs_clim": 0.1794,
+            "skill_pts_vs_rec400": 0.0616
           }
         }
       }
@@ -1661,12 +2276,19 @@
         "brier_m2": 0.236928,
         "brier_m3": 0.235686,
         "brier_m4": 0.235545,
+        "brier_m5": 0.234264,
         "m4_ece_10": 0.089659,
+        "m5_ece_10": 0.092273,
         "m4_cum_brier": 0.235545,
+        "m5_cum_brier": 0.234264,
         "m4_vs_rec400_pts": 1.0514,
         "m4_vs_m2_pts": 0.1382,
         "m4_vs_m3_pts": 0.0141,
-        "m4_total_pts_vs_rec400": 925.24
+        "m5_vs_m4_pts": 0.1281,
+        "m5_vs_m3_pts": 0.1422,
+        "m5_vs_rec400_pts": 1.1795,
+        "m4_total_pts_vs_rec400": 925.24,
+        "m5_total_pts_vs_rec400": 1038.0
       },
       {
         "month": "2026-11",
@@ -1677,106 +2299,476 @@
         "brier_m2": 0.231632,
         "brier_m3": 0.230637,
         "brier_m4": 0.229887,
+        "brier_m5": 0.228482,
         "m4_ece_10": 0.045395,
+        "m5_ece_10": 0.052633,
         "m4_cum_brier": 0.23153,
+        "m5_cum_brier": 0.230161,
         "m4_vs_rec400_pts": 1.4901,
         "m4_vs_m2_pts": 0.1745,
         "m4_vs_m3_pts": 0.075,
-        "m4_total_pts_vs_rec400": 3203.67
+        "m5_vs_m4_pts": 0.1405,
+        "m5_vs_m3_pts": 0.2156,
+        "m5_vs_rec400_pts": 1.6306,
+        "m4_total_pts_vs_rec400": 3203.67,
+        "m5_total_pts_vs_rec400": 3505.85
       },
       {
         "month": "2026-12",
-        "n_games": 66,
-        "n_predictions": 660,
-        "brier_climatology": 0.250757,
-        "brier_recent_400_clim": 0.250676,
-        "brier_m2": 0.23878,
-        "brier_m3": 0.236444,
-        "brier_m4": 0.235747,
-        "m4_ece_10": 0.091864,
-        "m4_cum_brier": 0.232285,
-        "m4_vs_rec400_pts": 1.4929,
-        "m4_vs_m2_pts": 0.3033,
-        "m4_vs_m3_pts": 0.0697,
-        "m4_total_pts_vs_rec400": 985.29
+        "n_games": 77,
+        "n_predictions": 770,
+        "brier_climatology": 0.247978,
+        "brier_recent_400_clim": 0.248394,
+        "brier_m2": 0.23623,
+        "brier_m3": 0.234325,
+        "brier_m4": 0.233661,
+        "brier_m5": 0.232437,
+        "m4_ece_10": 0.085935,
+        "m5_ece_10": 0.09539,
+        "m4_cum_brier": 0.231962,
+        "m5_cum_brier": 0.230622,
+        "m4_vs_rec400_pts": 1.4734,
+        "m4_vs_m2_pts": 0.2569,
+        "m4_vs_m3_pts": 0.0665,
+        "m5_vs_m4_pts": 0.1224,
+        "m5_vs_m3_pts": 0.1888,
+        "m5_vs_rec400_pts": 1.5957,
+        "m4_total_pts_vs_rec400": 1134.5,
+        "m5_total_pts_vs_rec400": 1228.72
       }
     ],
     "paired_bootstrap_overall": {
       "m3_vs_m2": {
-        "n_games": 369,
-        "mean_diff_pts": 0.1294,
-        "ci95_low_pts": 0.0121,
-        "ci95_high_pts": 0.2479,
-        "bootstrap_se_pts": 0.0603,
-        "p_boot_le_zero": 0.0144,
+        "n_games": 380,
+        "mean_diff_pts": 0.1236,
+        "ci95_low_pts": 0.0091,
+        "ci95_high_pts": 0.242,
+        "bootstrap_se_pts": 0.0593,
+        "p_boot_le_zero": 0.0165,
         "significant_95": true,
-        "frac_games_improved": 0.5041
+        "frac_games_improved": 0.5053
       },
       "m4_vs_m2": {
-        "n_games": 369,
-        "mean_diff_pts": 0.1889,
-        "ci95_low_pts": 0.043,
-        "ci95_high_pts": 0.3382,
-        "bootstrap_se_pts": 0.0755,
-        "p_boot_le_zero": 0.0051,
+        "n_games": 380,
+        "mean_diff_pts": 0.1828,
+        "ci95_low_pts": 0.0381,
+        "ci95_high_pts": 0.3251,
+        "bootstrap_se_pts": 0.073,
+        "p_boot_le_zero": 0.0068,
         "significant_95": true,
-        "frac_games_improved": 0.5637
+        "frac_games_improved": 0.5632
       },
       "m4_vs_m3": {
-        "n_games": 369,
-        "mean_diff_pts": 0.0595,
-        "ci95_low_pts": -0.0176,
-        "ci95_high_pts": 0.1358,
-        "bootstrap_se_pts": 0.0387,
-        "p_boot_le_zero": 0.0654,
+        "n_games": 380,
+        "mean_diff_pts": 0.0592,
+        "ci95_low_pts": -0.0149,
+        "ci95_high_pts": 0.1353,
+        "bootstrap_se_pts": 0.038,
+        "p_boot_le_zero": 0.061,
         "significant_95": false,
-        "frac_games_improved": 0.5176
+        "frac_games_improved": 0.5105
+      },
+      "m5_vs_m4": {
+        "n_games": 380,
+        "mean_diff_pts": 0.134,
+        "ci95_low_pts": 0.0302,
+        "ci95_high_pts": 0.238,
+        "bootstrap_se_pts": 0.0532,
+        "p_boot_le_zero": 0.0061,
+        "significant_95": true,
+        "frac_games_improved": 0.5605
+      },
+      "m5_vs_m3": {
+        "n_games": 380,
+        "mean_diff_pts": 0.1931,
+        "ci95_low_pts": 0.0584,
+        "ci95_high_pts": 0.3274,
+        "bootstrap_se_pts": 0.0678,
+        "p_boot_le_zero": 0.0021,
+        "significant_95": true,
+        "frac_games_improved": 0.5553
+      },
+      "m5_vs_m2": {
+        "n_games": 380,
+        "mean_diff_pts": 0.3168,
+        "ci95_low_pts": 0.1248,
+        "ci95_high_pts": 0.5063,
+        "bootstrap_se_pts": 0.097,
+        "p_boot_le_zero": 0.0005,
+        "significant_95": true,
+        "frac_games_improved": 0.5474
+      },
+      "m5_vs_rec400": {
+        "n_games": 380,
+        "mean_diff_pts": 1.5191,
+        "ci95_low_pts": 1.1366,
+        "ci95_high_pts": 1.8996,
+        "bootstrap_se_pts": 0.1954,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.6632
+      },
+      "m5_vs_clim": {
+        "n_games": 380,
+        "mean_diff_pts": 1.5338,
+        "ci95_low_pts": 1.1325,
+        "ci95_high_pts": 1.9399,
+        "bootstrap_se_pts": 0.2087,
+        "p_boot_le_zero": 0.0,
+        "significant_95": true,
+        "frac_games_improved": 0.6526
       },
       "m4_vs_rec400": {
-        "n_games": 369,
-        "mean_diff_pts": 1.386,
-        "ci95_low_pts": 1.0366,
-        "ci95_high_pts": 1.7353,
-        "bootstrap_se_pts": 0.1799,
+        "n_games": 380,
+        "mean_diff_pts": 1.3851,
+        "ci95_low_pts": 1.0431,
+        "ci95_high_pts": 1.7276,
+        "bootstrap_se_pts": 0.1757,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
-        "frac_games_improved": 0.6667
+        "frac_games_improved": 0.6684
       },
       "m4_vs_clim": {
-        "n_games": 369,
-        "mean_diff_pts": 1.4113,
-        "ci95_low_pts": 1.0392,
-        "ci95_high_pts": 1.7913,
-        "bootstrap_se_pts": 0.1924,
+        "n_games": 380,
+        "mean_diff_pts": 1.3998,
+        "ci95_low_pts": 1.0199,
+        "ci95_high_pts": 1.7648,
+        "bootstrap_se_pts": 0.1888,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
-        "frac_games_improved": 0.6612
+        "frac_games_improved": 0.6605
       },
       "m3_vs_rec400": {
-        "n_games": 369,
-        "mean_diff_pts": 1.3264,
-        "ci95_low_pts": 0.9952,
-        "ci95_high_pts": 1.6556,
-        "bootstrap_se_pts": 0.1688,
+        "n_games": 380,
+        "mean_diff_pts": 1.3259,
+        "ci95_low_pts": 1.0084,
+        "ci95_high_pts": 1.6502,
+        "bootstrap_se_pts": 0.1655,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
-        "frac_games_improved": 0.6748
+        "frac_games_improved": 0.6737
       },
       "m2_vs_rec400": {
-        "n_games": 369,
-        "mean_diff_pts": 1.1971,
-        "ci95_low_pts": 0.8598,
-        "ci95_high_pts": 1.5328,
-        "bootstrap_se_pts": 0.1719,
+        "n_games": 380,
+        "mean_diff_pts": 1.2023,
+        "ci95_low_pts": 0.8817,
+        "ci95_high_pts": 1.5285,
+        "bootstrap_se_pts": 0.1671,
         "p_boot_le_zero": 0.0,
         "significant_95": true,
-        "frac_games_improved": 0.6531
+        "frac_games_improved": 0.6553
       }
     },
     "paired_bootstrap_per_prop": {
+      "m5_vs_m4": {
+        "home_win": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0297,
+          "ci95_low_pts": -0.0767,
+          "ci95_high_pts": 0.1341,
+          "bootstrap_se_pts": 0.0535,
+          "p_boot_le_zero": 0.2869,
+          "significant_95": false,
+          "frac_games_improved": 0.3711
+        },
+        "two_plus_double_doubles": {
+          "n_games": 380,
+          "mean_diff_pts": 0.1566,
+          "ci95_low_pts": -0.1011,
+          "ci95_high_pts": 0.4052,
+          "bootstrap_se_pts": 0.1296,
+          "p_boot_le_zero": 0.1109,
+          "significant_95": false,
+          "frac_games_improved": 0.4974
+        },
+        "home_bench_outscores_away": {
+          "n_games": 380,
+          "mean_diff_pts": 0.1935,
+          "ci95_low_pts": -0.3395,
+          "ci95_high_pts": 0.7278,
+          "bootstrap_se_pts": 0.2734,
+          "p_boot_le_zero": 0.2459,
+          "significant_95": false,
+          "frac_games_improved": 0.4947
+        },
+        "home_more_turnovers": {
+          "n_games": 380,
+          "mean_diff_pts": 0.3808,
+          "ci95_low_pts": -0.0294,
+          "ci95_high_pts": 0.7777,
+          "bootstrap_se_pts": 0.2054,
+          "p_boot_le_zero": 0.0359,
+          "significant_95": false,
+          "frac_games_improved": 0.5421
+        },
+        "home_more_personal_fouls": {
+          "n_games": 380,
+          "mean_diff_pts": 0.4593,
+          "ci95_low_pts": 0.0395,
+          "ci95_high_pts": 0.8741,
+          "bootstrap_se_pts": 0.2144,
+          "p_boot_le_zero": 0.0175,
+          "significant_95": true,
+          "frac_games_improved": 0.6
+        },
+        "both_lead_q4": {
+          "n_games": 380,
+          "mean_diff_pts": -0.0245,
+          "ci95_low_pts": -0.1861,
+          "ci95_high_pts": 0.1364,
+          "bootstrap_se_pts": 0.0825,
+          "p_boot_le_zero": 0.6314,
+          "significant_95": false,
+          "frac_games_improved": 0.3026
+        },
+        "both_score_25_q1": {
+          "n_games": 380,
+          "mean_diff_pts": 0.023,
+          "ci95_low_pts": -0.1616,
+          "ci95_high_pts": 0.2058,
+          "bootstrap_se_pts": 0.0949,
+          "p_boot_le_zero": 0.4007,
+          "significant_95": false,
+          "frac_games_improved": 0.4289
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": 0.067,
+          "ci95_low_pts": -0.2993,
+          "ci95_high_pts": 0.4216,
+          "bootstrap_se_pts": 0.183,
+          "p_boot_le_zero": 0.3574,
+          "significant_95": false,
+          "frac_games_improved": 0.4842
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0818,
+          "ci95_low_pts": -0.2554,
+          "ci95_high_pts": 0.4144,
+          "bootstrap_se_pts": 0.1721,
+          "p_boot_le_zero": 0.3162,
+          "significant_95": false,
+          "frac_games_improved": 0.4711
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": -0.0273,
+          "ci95_low_pts": -0.3259,
+          "ci95_high_pts": 0.2636,
+          "bootstrap_se_pts": 0.151,
+          "p_boot_le_zero": 0.5753,
+          "significant_95": false,
+          "frac_games_improved": 0.45
+        }
+      },
+      "m5_vs_m3": {
+        "home_win": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0297,
+          "ci95_low_pts": -0.073,
+          "ci95_high_pts": 0.1344,
+          "bootstrap_se_pts": 0.0532,
+          "p_boot_le_zero": 0.2857,
+          "significant_95": false,
+          "frac_games_improved": 0.3711
+        },
+        "two_plus_double_doubles": {
+          "n_games": 380,
+          "mean_diff_pts": 0.2347,
+          "ci95_low_pts": -0.1988,
+          "ci95_high_pts": 0.6587,
+          "bootstrap_se_pts": 0.2171,
+          "p_boot_le_zero": 0.1374,
+          "significant_95": false,
+          "frac_games_improved": 0.55
+        },
+        "home_bench_outscores_away": {
+          "n_games": 380,
+          "mean_diff_pts": 0.1935,
+          "ci95_low_pts": -0.3391,
+          "ci95_high_pts": 0.7275,
+          "bootstrap_se_pts": 0.2743,
+          "p_boot_le_zero": 0.2395,
+          "significant_95": false,
+          "frac_games_improved": 0.4947
+        },
+        "home_more_turnovers": {
+          "n_games": 380,
+          "mean_diff_pts": 0.3808,
+          "ci95_low_pts": -0.0237,
+          "ci95_high_pts": 0.7844,
+          "bootstrap_se_pts": 0.2079,
+          "p_boot_le_zero": 0.033,
+          "significant_95": false,
+          "frac_games_improved": 0.5421
+        },
+        "home_more_personal_fouls": {
+          "n_games": 380,
+          "mean_diff_pts": 0.7468,
+          "ci95_low_pts": 0.2236,
+          "ci95_high_pts": 1.2717,
+          "bootstrap_se_pts": 0.2673,
+          "p_boot_le_zero": 0.002,
+          "significant_95": true,
+          "frac_games_improved": 0.4974
+        },
+        "both_lead_q4": {
+          "n_games": 380,
+          "mean_diff_pts": -0.0245,
+          "ci95_low_pts": -0.1832,
+          "ci95_high_pts": 0.1367,
+          "bootstrap_se_pts": 0.0823,
+          "p_boot_le_zero": 0.6186,
+          "significant_95": false,
+          "frac_games_improved": 0.3026
+        },
+        "both_score_25_q1": {
+          "n_games": 380,
+          "mean_diff_pts": 0.1222,
+          "ci95_low_pts": -0.365,
+          "ci95_high_pts": 0.635,
+          "bootstrap_se_pts": 0.2585,
+          "p_boot_le_zero": 0.3143,
+          "significant_95": false,
+          "frac_games_improved": 0.4947
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0465,
+          "ci95_low_pts": -0.4075,
+          "ci95_high_pts": 0.5007,
+          "bootstrap_se_pts": 0.2319,
+          "p_boot_le_zero": 0.4166,
+          "significant_95": false,
+          "frac_games_improved": 0.4789
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 380,
+          "mean_diff_pts": 0.1991,
+          "ci95_low_pts": -0.1581,
+          "ci95_high_pts": 0.5595,
+          "bootstrap_se_pts": 0.1826,
+          "p_boot_le_zero": 0.136,
+          "significant_95": false,
+          "frac_games_improved": 0.4921
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0027,
+          "ci95_low_pts": -0.3763,
+          "ci95_high_pts": 0.3745,
+          "bootstrap_se_pts": 0.193,
+          "p_boot_le_zero": 0.4989,
+          "significant_95": false,
+          "frac_games_improved": 0.4684
+        }
+      },
+      "m5_vs_rec400": {
+        "home_win": {
+          "n_games": 380,
+          "mean_diff_pts": 4.5078,
+          "ci95_low_pts": 2.7131,
+          "ci95_high_pts": 6.3044,
+          "bootstrap_se_pts": 0.9125,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6579
+        },
+        "two_plus_double_doubles": {
+          "n_games": 380,
+          "mean_diff_pts": 1.8307,
+          "ci95_low_pts": 0.6591,
+          "ci95_high_pts": 2.9762,
+          "bootstrap_se_pts": 0.5912,
+          "p_boot_le_zero": 0.001,
+          "significant_95": true,
+          "frac_games_improved": 0.5895
+        },
+        "home_bench_outscores_away": {
+          "n_games": 380,
+          "mean_diff_pts": 2.6498,
+          "ci95_low_pts": 1.4028,
+          "ci95_high_pts": 3.8865,
+          "bootstrap_se_pts": 0.6434,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6132
+        },
+        "home_more_turnovers": {
+          "n_games": 380,
+          "mean_diff_pts": 2.4057,
+          "ci95_low_pts": 1.0037,
+          "ci95_high_pts": 3.7777,
+          "bootstrap_se_pts": 0.7119,
+          "p_boot_le_zero": 0.0005,
+          "significant_95": true,
+          "frac_games_improved": 0.6263
+        },
+        "home_more_personal_fouls": {
+          "n_games": 380,
+          "mean_diff_pts": 2.7339,
+          "ci95_low_pts": 1.2807,
+          "ci95_high_pts": 4.1496,
+          "bootstrap_se_pts": 0.728,
+          "p_boot_le_zero": 0.0,
+          "significant_95": true,
+          "frac_games_improved": 0.6105
+        },
+        "both_lead_q4": {
+          "n_games": 380,
+          "mean_diff_pts": -0.0286,
+          "ci95_low_pts": -0.688,
+          "ci95_high_pts": 0.6795,
+          "bootstrap_se_pts": 0.3466,
+          "p_boot_le_zero": 0.5288,
+          "significant_95": false,
+          "frac_games_improved": 0.3316
+        },
+        "both_score_25_q1": {
+          "n_games": 380,
+          "mean_diff_pts": 0.4097,
+          "ci95_low_pts": -0.2974,
+          "ci95_high_pts": 1.1094,
+          "bootstrap_se_pts": 0.3559,
+          "p_boot_le_zero": 0.1243,
+          "significant_95": false,
+          "frac_games_improved": 0.5
+        },
+        "any_player_30_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": 0.2379,
+          "ci95_low_pts": -0.5405,
+          "ci95_high_pts": 1.0184,
+          "bootstrap_se_pts": 0.3969,
+          "p_boot_le_zero": 0.2792,
+          "significant_95": false,
+          "frac_games_improved": 0.5026
+        },
+        "any_player_5_plus_3pm": {
+          "n_games": 380,
+          "mean_diff_pts": 0.3824,
+          "ci95_low_pts": -0.3216,
+          "ci95_high_pts": 1.0934,
+          "bootstrap_se_pts": 0.3601,
+          "p_boot_le_zero": 0.1441,
+          "significant_95": false,
+          "frac_games_improved": 0.5316
+        },
+        "losing_team_player_25_plus_pts": {
+          "n_games": 380,
+          "mean_diff_pts": 0.0616,
+          "ci95_low_pts": -0.6638,
+          "ci95_high_pts": 0.7751,
+          "bootstrap_se_pts": 0.3663,
+          "p_boot_le_zero": 0.4303,
+          "significant_95": false,
+          "frac_games_improved": 0.4974
+        }
+      },
       "m4_vs_m3": {
         "home_win": {
-          "n_games": 369,
+          "n_games": 380,
           "mean_diff_pts": 0.0,
           "ci95_low_pts": 0.0,
           "ci95_high_pts": 0.0,
@@ -1786,17 +2778,17 @@
           "frac_games_improved": 0.0
         },
         "two_plus_double_doubles": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0766,
-          "ci95_low_pts": -0.1952,
-          "ci95_high_pts": 0.3401,
-          "bootstrap_se_pts": 0.1371,
-          "p_boot_le_zero": 0.2858,
+          "n_games": 380,
+          "mean_diff_pts": 0.0781,
+          "ci95_low_pts": -0.1896,
+          "ci95_high_pts": 0.3384,
+          "bootstrap_se_pts": 0.1343,
+          "p_boot_le_zero": 0.2852,
           "significant_95": false,
-          "frac_games_improved": 0.4607
+          "frac_games_improved": 0.4579
         },
         "home_bench_outscores_away": {
-          "n_games": 369,
+          "n_games": 380,
           "mean_diff_pts": 0.0,
           "ci95_low_pts": 0.0,
           "ci95_high_pts": 0.0,
@@ -1806,7 +2798,7 @@
           "frac_games_improved": 0.0
         },
         "home_more_turnovers": {
-          "n_games": 369,
+          "n_games": 380,
           "mean_diff_pts": 0.0,
           "ci95_low_pts": 0.0,
           "ci95_high_pts": 0.0,
@@ -1816,17 +2808,17 @@
           "frac_games_improved": 0.0
         },
         "home_more_personal_fouls": {
-          "n_games": 369,
-          "mean_diff_pts": 0.3004,
-          "ci95_low_pts": -0.0961,
-          "ci95_high_pts": 0.703,
-          "bootstrap_se_pts": 0.2026,
-          "p_boot_le_zero": 0.0697,
+          "n_games": 380,
+          "mean_diff_pts": 0.2875,
+          "ci95_low_pts": -0.1056,
+          "ci95_high_pts": 0.6728,
+          "bootstrap_se_pts": 0.1984,
+          "p_boot_le_zero": 0.0701,
           "significant_95": false,
-          "frac_games_improved": 0.4797
+          "frac_games_improved": 0.4763
         },
         "both_lead_q4": {
-          "n_games": 369,
+          "n_games": 380,
           "mean_diff_pts": 0.0,
           "ci95_low_pts": 0.0,
           "ci95_high_pts": 0.0,
@@ -1836,248 +2828,248 @@
           "frac_games_improved": 0.0
         },
         "both_score_25_q1": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0756,
-          "ci95_low_pts": -0.3479,
-          "ci95_high_pts": 0.4993,
-          "bootstrap_se_pts": 0.2177,
-          "p_boot_le_zero": 0.3657,
+          "n_games": 380,
+          "mean_diff_pts": 0.0992,
+          "ci95_low_pts": -0.3227,
+          "ci95_high_pts": 0.5271,
+          "bootstrap_se_pts": 0.2149,
+          "p_boot_le_zero": 0.3213,
           "significant_95": false,
-          "frac_games_improved": 0.4417
+          "frac_games_improved": 0.4421
         },
         "any_player_30_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": -0.0295,
-          "ci95_low_pts": -0.2125,
-          "ci95_high_pts": 0.1527,
-          "bootstrap_se_pts": 0.0937,
-          "p_boot_le_zero": 0.6259,
+          "n_games": 380,
+          "mean_diff_pts": -0.0205,
+          "ci95_low_pts": -0.2035,
+          "ci95_high_pts": 0.1594,
+          "bootstrap_se_pts": 0.0924,
+          "p_boot_le_zero": 0.5821,
           "significant_95": false,
-          "frac_games_improved": 0.3902
+          "frac_games_improved": 0.3921
         },
         "any_player_5_plus_3pm": {
-          "n_games": 369,
-          "mean_diff_pts": 0.1299,
-          "ci95_low_pts": 0.0252,
-          "ci95_high_pts": 0.2367,
-          "bootstrap_se_pts": 0.0537,
-          "p_boot_le_zero": 0.0073,
+          "n_games": 380,
+          "mean_diff_pts": 0.1173,
+          "ci95_low_pts": 0.0115,
+          "ci95_high_pts": 0.2245,
+          "bootstrap_se_pts": 0.0544,
+          "p_boot_le_zero": 0.0147,
           "significant_95": true,
-          "frac_games_improved": 0.3333
+          "frac_games_improved": 0.3316
         },
         "losing_team_player_25_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0422,
-          "ci95_low_pts": -0.162,
-          "ci95_high_pts": 0.247,
-          "bootstrap_se_pts": 0.1051,
-          "p_boot_le_zero": 0.3515,
+          "n_games": 380,
+          "mean_diff_pts": 0.0301,
+          "ci95_low_pts": -0.174,
+          "ci95_high_pts": 0.2354,
+          "bootstrap_se_pts": 0.1042,
+          "p_boot_le_zero": 0.3812,
           "significant_95": false,
-          "frac_games_improved": 0.4417
+          "frac_games_improved": 0.4342
         }
       },
       "m4_vs_m2": {
         "home_win": {
-          "n_games": 369,
-          "mean_diff_pts": 0.1196,
-          "ci95_low_pts": -0.3702,
-          "ci95_high_pts": 0.6127,
-          "bootstrap_se_pts": 0.2523,
-          "p_boot_le_zero": 0.325,
+          "n_games": 380,
+          "mean_diff_pts": 0.1286,
+          "ci95_low_pts": -0.3619,
+          "ci95_high_pts": 0.6186,
+          "bootstrap_se_pts": 0.2496,
+          "p_boot_le_zero": 0.3077,
           "significant_95": false,
-          "frac_games_improved": 0.3035
+          "frac_games_improved": 0.3079
         },
         "two_plus_double_doubles": {
-          "n_games": 369,
-          "mean_diff_pts": 0.3097,
-          "ci95_low_pts": -0.1594,
-          "ci95_high_pts": 0.7833,
-          "bootstrap_se_pts": 0.2408,
-          "p_boot_le_zero": 0.0972,
+          "n_games": 380,
+          "mean_diff_pts": 0.3424,
+          "ci95_low_pts": -0.11,
+          "ci95_high_pts": 0.8128,
+          "bootstrap_se_pts": 0.2336,
+          "p_boot_le_zero": 0.0706,
           "significant_95": false,
-          "frac_games_improved": 0.5014
+          "frac_games_improved": 0.5026
         },
         "home_bench_outscores_away": {
-          "n_games": 369,
-          "mean_diff_pts": 0.3631,
-          "ci95_low_pts": -0.1144,
-          "ci95_high_pts": 0.8284,
-          "bootstrap_se_pts": 0.2422,
-          "p_boot_le_zero": 0.0691,
+          "n_games": 380,
+          "mean_diff_pts": 0.3705,
+          "ci95_low_pts": -0.0885,
+          "ci95_high_pts": 0.8438,
+          "bootstrap_se_pts": 0.2371,
+          "p_boot_le_zero": 0.0588,
           "significant_95": false,
-          "frac_games_improved": 0.5176
+          "frac_games_improved": 0.5158
         },
         "home_more_turnovers": {
-          "n_games": 369,
-          "mean_diff_pts": -0.1201,
-          "ci95_low_pts": -0.5755,
-          "ci95_high_pts": 0.3258,
-          "bootstrap_se_pts": 0.2308,
-          "p_boot_le_zero": 0.7001,
+          "n_games": 380,
+          "mean_diff_pts": -0.093,
+          "ci95_low_pts": -0.5315,
+          "ci95_high_pts": 0.3472,
+          "bootstrap_se_pts": 0.2265,
+          "p_boot_le_zero": 0.6517,
           "significant_95": false,
-          "frac_games_improved": 0.458
+          "frac_games_improved": 0.4605
         },
         "home_more_personal_fouls": {
-          "n_games": 369,
-          "mean_diff_pts": 0.7702,
-          "ci95_low_pts": 0.1891,
-          "ci95_high_pts": 1.3385,
-          "bootstrap_se_pts": 0.2929,
-          "p_boot_le_zero": 0.0043,
+          "n_games": 380,
+          "mean_diff_pts": 0.7233,
+          "ci95_low_pts": 0.1579,
+          "ci95_high_pts": 1.2842,
+          "bootstrap_se_pts": 0.2867,
+          "p_boot_le_zero": 0.0061,
           "significant_95": true,
-          "frac_games_improved": 0.5149
+          "frac_games_improved": 0.5132
         },
         "both_lead_q4": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0631,
-          "ci95_low_pts": -0.2589,
-          "ci95_high_pts": 0.3914,
-          "bootstrap_se_pts": 0.1653,
-          "p_boot_le_zero": 0.3571,
+          "n_games": 380,
+          "mean_diff_pts": -0.0062,
+          "ci95_low_pts": -0.3244,
+          "ci95_high_pts": 0.3158,
+          "bootstrap_se_pts": 0.1622,
+          "p_boot_le_zero": 0.5195,
           "significant_95": false,
-          "frac_games_improved": 0.29
+          "frac_games_improved": 0.2842
         },
         "both_score_25_q1": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0884,
-          "ci95_low_pts": -0.4352,
-          "ci95_high_pts": 0.6047,
-          "bootstrap_se_pts": 0.2661,
-          "p_boot_le_zero": 0.3667,
+          "n_games": 380,
+          "mean_diff_pts": 0.0832,
+          "ci95_low_pts": -0.4213,
+          "ci95_high_pts": 0.5982,
+          "bootstrap_se_pts": 0.2606,
+          "p_boot_le_zero": 0.3739,
           "significant_95": false,
-          "frac_games_improved": 0.4905
+          "frac_games_improved": 0.4868
         },
         "any_player_30_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0132,
-          "ci95_low_pts": -0.2329,
-          "ci95_high_pts": 0.259,
-          "bootstrap_se_pts": 0.1253,
-          "p_boot_le_zero": 0.4583,
+          "n_games": 380,
+          "mean_diff_pts": 0.0166,
+          "ci95_low_pts": -0.2208,
+          "ci95_high_pts": 0.2541,
+          "bootstrap_se_pts": 0.1228,
+          "p_boot_le_zero": 0.4404,
           "significant_95": false,
-          "frac_games_improved": 0.4526
+          "frac_games_improved": 0.4579
         },
         "any_player_5_plus_3pm": {
-          "n_games": 369,
-          "mean_diff_pts": 0.2144,
-          "ci95_low_pts": -0.0349,
-          "ci95_high_pts": 0.4616,
-          "bootstrap_se_pts": 0.126,
-          "p_boot_le_zero": 0.0457,
+          "n_games": 380,
+          "mean_diff_pts": 0.2184,
+          "ci95_low_pts": -0.0298,
+          "ci95_high_pts": 0.4565,
+          "bootstrap_se_pts": 0.1249,
+          "p_boot_le_zero": 0.0433,
           "significant_95": false,
-          "frac_games_improved": 0.4986
+          "frac_games_improved": 0.5
         },
         "losing_team_player_25_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0672,
-          "ci95_low_pts": -0.2091,
-          "ci95_high_pts": 0.3402,
-          "bootstrap_se_pts": 0.1405,
-          "p_boot_le_zero": 0.3143,
+          "n_games": 380,
+          "mean_diff_pts": 0.044,
+          "ci95_low_pts": -0.2206,
+          "ci95_high_pts": 0.3089,
+          "bootstrap_se_pts": 0.1351,
+          "p_boot_le_zero": 0.3785,
           "significant_95": false,
-          "frac_games_improved": 0.439
+          "frac_games_improved": 0.4289
         }
       },
       "m4_vs_rec400": {
         "home_win": {
-          "n_games": 369,
-          "mean_diff_pts": 4.4818,
-          "ci95_low_pts": 2.5838,
-          "ci95_high_pts": 6.3311,
-          "bootstrap_se_pts": 0.9476,
+          "n_games": 380,
+          "mean_diff_pts": 4.4781,
+          "ci95_low_pts": 2.5886,
+          "ci95_high_pts": 6.2744,
+          "bootstrap_se_pts": 0.9415,
           "p_boot_le_zero": 0.0,
           "significant_95": true,
-          "frac_games_improved": 0.6558
+          "frac_games_improved": 0.6579
         },
         "two_plus_double_doubles": {
-          "n_games": 369,
-          "mean_diff_pts": 1.5262,
-          "ci95_low_pts": 0.4043,
-          "ci95_high_pts": 2.646,
-          "bootstrap_se_pts": 0.5723,
-          "p_boot_le_zero": 0.0039,
+          "n_games": 380,
+          "mean_diff_pts": 1.6741,
+          "ci95_low_pts": 0.576,
+          "ci95_high_pts": 2.7654,
+          "bootstrap_se_pts": 0.5598,
+          "p_boot_le_zero": 0.0018,
           "significant_95": true,
-          "frac_games_improved": 0.5664
+          "frac_games_improved": 0.5711
         },
         "home_bench_outscores_away": {
-          "n_games": 369,
-          "mean_diff_pts": 2.3709,
-          "ci95_low_pts": 1.2161,
-          "ci95_high_pts": 3.5101,
-          "bootstrap_se_pts": 0.5835,
+          "n_games": 380,
+          "mean_diff_pts": 2.4563,
+          "ci95_low_pts": 1.3089,
+          "ci95_high_pts": 3.5666,
+          "bootstrap_se_pts": 0.5739,
           "p_boot_le_zero": 0.0,
           "significant_95": true,
-          "frac_games_improved": 0.626
+          "frac_games_improved": 0.6263
         },
         "home_more_turnovers": {
-          "n_games": 369,
-          "mean_diff_pts": 2.0882,
-          "ci95_low_pts": 0.8114,
-          "ci95_high_pts": 3.363,
-          "bootstrap_se_pts": 0.6453,
-          "p_boot_le_zero": 0.0007,
+          "n_games": 380,
+          "mean_diff_pts": 2.0249,
+          "ci95_low_pts": 0.7684,
+          "ci95_high_pts": 3.2895,
+          "bootstrap_se_pts": 0.6457,
+          "p_boot_le_zero": 0.0013,
           "significant_95": true,
-          "frac_games_improved": 0.5718
+          "frac_games_improved": 0.5737
         },
         "home_more_personal_fouls": {
-          "n_games": 369,
-          "mean_diff_pts": 2.3903,
-          "ci95_low_pts": 1.0782,
-          "ci95_high_pts": 3.6764,
-          "bootstrap_se_pts": 0.6643,
+          "n_games": 380,
+          "mean_diff_pts": 2.2746,
+          "ci95_low_pts": 0.9994,
+          "ci95_high_pts": 3.5639,
+          "bootstrap_se_pts": 0.6519,
           "p_boot_le_zero": 0.0001,
           "significant_95": true,
-          "frac_games_improved": 0.5772
+          "frac_games_improved": 0.5763
         },
         "both_lead_q4": {
-          "n_games": 369,
-          "mean_diff_pts": 0.0845,
-          "ci95_low_pts": -0.5219,
-          "ci95_high_pts": 0.6964,
-          "bootstrap_se_pts": 0.311,
-          "p_boot_le_zero": 0.3948,
+          "n_games": 380,
+          "mean_diff_pts": -0.0041,
+          "ci95_low_pts": -0.5882,
+          "ci95_high_pts": 0.6056,
+          "bootstrap_se_pts": 0.306,
+          "p_boot_le_zero": 0.5073,
           "significant_95": false,
-          "frac_games_improved": 0.3523
+          "frac_games_improved": 0.3421
         },
         "both_score_25_q1": {
-          "n_games": 369,
-          "mean_diff_pts": 0.3885,
-          "ci95_low_pts": -0.2102,
-          "ci95_high_pts": 0.9711,
-          "bootstrap_se_pts": 0.3016,
-          "p_boot_le_zero": 0.101,
+          "n_games": 380,
+          "mean_diff_pts": 0.3867,
+          "ci95_low_pts": -0.1794,
+          "ci95_high_pts": 0.9611,
+          "bootstrap_se_pts": 0.2922,
+          "p_boot_le_zero": 0.0907,
           "significant_95": false,
-          "frac_games_improved": 0.5041
+          "frac_games_improved": 0.5026
         },
         "any_player_30_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": 0.1408,
-          "ci95_low_pts": -0.3776,
-          "ci95_high_pts": 0.659,
-          "bootstrap_se_pts": 0.2614,
-          "p_boot_le_zero": 0.2985,
+          "n_games": 380,
+          "mean_diff_pts": 0.1709,
+          "ci95_low_pts": -0.3428,
+          "ci95_high_pts": 0.6633,
+          "bootstrap_se_pts": 0.2576,
+          "p_boot_le_zero": 0.2546,
           "significant_95": false,
-          "frac_games_improved": 0.5014
+          "frac_games_improved": 0.5053
         },
         "any_player_5_plus_3pm": {
-          "n_games": 369,
-          "mean_diff_pts": 0.2714,
-          "ci95_low_pts": -0.2548,
-          "ci95_high_pts": 0.7985,
-          "bootstrap_se_pts": 0.2702,
-          "p_boot_le_zero": 0.1591,
+          "n_games": 380,
+          "mean_diff_pts": 0.3007,
+          "ci95_low_pts": -0.2288,
+          "ci95_high_pts": 0.8159,
+          "bootstrap_se_pts": 0.2692,
+          "p_boot_le_zero": 0.1366,
           "significant_95": false,
-          "frac_games_improved": 0.5095
+          "frac_games_improved": 0.5105
         },
         "losing_team_player_25_plus_pts": {
-          "n_games": 369,
-          "mean_diff_pts": 0.1171,
-          "ci95_low_pts": -0.4547,
-          "ci95_high_pts": 0.6878,
-          "bootstrap_se_pts": 0.2925,
-          "p_boot_le_zero": 0.3343,
+          "n_games": 380,
+          "mean_diff_pts": 0.0889,
+          "ci95_low_pts": -0.4864,
+          "ci95_high_pts": 0.6485,
+          "bootstrap_se_pts": 0.2864,
+          "p_boot_le_zero": 0.3775,
           "significant_95": false,
-          "frac_games_improved": 0.5149
+          "frac_games_improved": 0.5053
         }
       }
     }
