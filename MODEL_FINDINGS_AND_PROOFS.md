@@ -43,7 +43,7 @@ Independent skeptical audit (`#7`, branch `feat/m4-totals-refs-dnp` at `4f740cb`
      - Phase 2 final snapshot (`2026-12-16`): `6,530` games (`N = 2,840` through `2026-12-14`, +11 newly completed Dec 14 games unseen during Phase 1), M2 = `0.228953`, M3 = `0.226694`, M4 = `0.225779` (ECE `0.014235`).
 2. **Causality / Leakage Audit (Clean)**:
    - `features.py`, `features_player.py`, `espn_context.py`, `calibration.py`, `models/m3_models.py`, `models/m4_models.py`, and `eval.py` are strictly chronological (`shift(1)`, post-game state updates only, strict date-separated `max(train) < min(cal) <= max(cal) < min(test)` folds).
-   - PBP `home_team_spread` is 100% constant within each game across 2022–2027 (verified sign convention: `+` = home team favored, corr `+0.449` with `home_win`).
+   - PBP `home_team_spread` is 100% constant within each game across 2022–2027 (verified sign convention: `+` = home team favored, corr `+0.421` across all 6 seasons / `+0.449` on 2025–2027 eval seasons with `home_win`).
    - ESPN `over_under` cache has 100% coverage (`corr = +0.450` vs realized game totals), excluding `live` and `betfair` feeds.
    - **Minor baseline impurities logged**: `features.py:_compute_causal_referee_features` updates global league priors per game rather than batched by `game_date` (tiny intra-day effect; individual ref counts unaffected since refs work `<= 1` game/day); `features_player.py:_dnp_rotation` uses fixed heuristic return probabilities; legacy `m2_prop_ensemble` double-dips `cal_idx` for blend weights (eliminated in M3/M4/M5).
 3. **Contract & Submission Compliance**:
@@ -358,7 +358,7 @@ Integrated commit `bf6a3ff` (`swarm-model-cal-d4afd5a1`) stacks all verified Pha
 | `4f740cb` | `feat/m4-totals-refs-dnp` | Baseline M1–M4 codebase | Audited (`#7`) |
 | `b5d70a0` (`708c3e0` on `swarm-final`) | `auditor` | `scripts/audit_predictions.py`, `scripts/simulate_season.py`, `tests/test_simulate_season.py`, `artifacts/past_predictions_audit.json`, `artifacts/season_2026_simulation.json` | **PASS (`#12`)** |
 | `405ab53` (`6d8eeaf` on `swarm-final`) | `auditor` | 5 live-inference & pipeline bug fixes (`inference.py`, `espn_live.py`, `cli.py`, regression tests) | **PASS (`#17`)** |
-| `c5ea974` | `feat-team` | 68 team/game-flow/rotation/opp-adj features (`features.py`, `tests/test_features.py`) | **PASS (`#22`)** |
+| `c5ea974` (`6997544` on `swarm-final`) | `feat-team` | 68 team/game-flow/rotation/opp-adj features (`features.py`, `tests/test_features.py`) | **PASS (`#22`)** |
 | `967fb90` | `model-cal` | `M5PropModel` + Brier-optimal calibrators (`calibration.py`, `m5_models.py`, `tests/test_m5_models.py`) | **PASS (`#24`)** |
 | `6b26adb` (`b1da351` on `swarm-final`) | `feat-player` | 42 V2 player/lineup/starter-promotion features (`features_player.py`, `tests/test_features_player.py`) | **PASS (`#27`)** |
 | **`bf6a3ff`** | `swarm-model-cal-d4afd5a1` / `swarm-final` | Phase 2 combined M5 (`536` causal features, `M4` preserved bit-for-bit, `--model m5` default CLI, `artifacts/milestone5_backtest.json`, updated `artifacts/season_2026_simulation.json`) | **PASS (`#33`)** |
